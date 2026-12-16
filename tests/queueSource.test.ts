@@ -51,3 +51,16 @@ test('follow scoped constants and namespaces, leave imported configuration unkno
 		store: unknown
 	});
 });
+test('standalone worker aliases use the shared scanner and ignore type imports', () => {
+	const result = calls(`import * as lib from '@absolutejs/queue';
+ import {type runQueueWorker} from '@absolutejs/queue';
+ runQueueWorker({concurrency:123});
+ const worker=lib.createQueueWorker;
+ worker({concurrency:8,store:lib.createInMemoryJobStore(def)});`);
+	expect(result).toHaveLength(1);
+	expect(result[0]).toMatchObject({
+		api: 'createQueueWorker',
+		concurrency: 8,
+		store: { name: 'createInMemoryJobStore', from: '@absolutejs/queue' }
+	});
+});

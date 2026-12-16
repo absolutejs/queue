@@ -13,13 +13,9 @@
         "@absolutejs/absolute": "0.20.0-beta.492",
         "@absolutejs/changelog": "^0.9.1",
         "@absolutejs/compute": "0.12.0",
-        "@absolutejs/doctor": "0.3.0",
+        "@absolutejs/doctor": "0.6.0",
         "@absolutejs/queue-postgres": "0.2.1",
         "@absolutejs/queue-redis": "0.0.6",
-        "@babel/parser": "7.29.20",
-        "@babel/traverse": "7.29.20",
-        "@babel/types": "7.29.20",
-        "@types/babel__traverse": "7.28.0",
         "@types/bun": "1.2.9",
         "elysia": "2.0.0-rc.0",
         "exact-mirror": "1.2.4",
@@ -64,7 +60,7 @@
 
     "@absolutejs/devices-capacitor": ["@absolutejs/devices-capacitor@0.8.2", "", { "dependencies": { "@capacitor/app": "^8.0.0", "@capacitor/browser": "^8.0.0", "@capacitor/network": "^8.0.0", "@capacitor/preferences": "^8.0.0" }, "peerDependencies": { "@absolutejs/devices": "^0.7.0", "@capacitor/camera": ">=8.1 <9", "@capacitor/clipboard": ">=8 <9", "@capacitor/core": ">=8 <9", "@capacitor/file-viewer": ">=2 <3", "@capacitor/filesystem": ">=8.1 <9", "@capacitor/geolocation": ">=8.2 <9", "@capacitor/haptics": ">=8 <9", "@capacitor/keyboard": ">=8 <9", "@capacitor/local-notifications": ">=8.2 <8.3", "@capacitor/push-notifications": ">=8.1 <9", "@capacitor/share": ">=8 <9" }, "optionalPeers": ["@capacitor/camera", "@capacitor/clipboard", "@capacitor/file-viewer", "@capacitor/filesystem", "@capacitor/geolocation", "@capacitor/haptics", "@capacitor/keyboard", "@capacitor/local-notifications", "@capacitor/push-notifications", "@capacitor/share"] }, "sha512-azR/QmL6vVP/V2sjrwCiTusdw+1B8Oeu91/eox/HRg1i77AIKkyoECVi9CdpO8bryBQ2+dX/aG+thXGsdrSVpg=="],
 
-    "@absolutejs/doctor": ["@absolutejs/doctor@0.3.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-ylNfSCbKjVT/xh6lkih35kp3H6fvYuEGVZMvxlNH1CM5WLCqBJsWjcIHiTFz8DBEfUQ8xIpwLtxMNPaw1P+qYA=="],
+    "@absolutejs/doctor": ["@absolutejs/doctor@0.6.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@babel/parser": "7.29.20", "@babel/traverse": "7.29.20", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-n/935JYLjGmjYJLN9Q9qpzY/DThfo3G+6XHRgAyTQFvOiaZtq4bbMfFcB7nb1/BBV6ycjljZ2h16IlEjLCYlXw=="],
 
     "@absolutejs/handoff": ["@absolutejs/handoff@0.1.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-Gp6/JAqKQbKESDm/3QLDh9t7QPbllz7u/vgmXrIR3WrPFAlAGOyjOwFLtRlR2xpFiqYv9tODi1NcJENsFoWK1Q=="],
 
@@ -195,8 +191,6 @@
     "@tailwindcss/oxide-win32-arm64-msvc": ["@tailwindcss/oxide-win32-arm64-msvc@4.3.3", "", { "os": "win32", "cpu": "arm64" }, "sha512-3rc292Ca2ceK6Ulcc/bAVnTs/3nDtoPhyEKlgPv+yQJQi/JS/AMJlqzxvlDacL1nekbrcf6bTqp/jV4qgnPxNQ=="],
 
     "@tailwindcss/oxide-win32-x64-msvc": ["@tailwindcss/oxide-win32-x64-msvc@4.3.3", "", { "os": "win32", "cpu": "x64" }, "sha512-yJ0pwIVc/nYeGoV02WtsN8KYyLQv7kyI2wDnkezyJlGGjkd4QLwDGAwl47YpPJeuI0M0ObaXGSPjvWDPeTPggw=="],
-
-    "@types/babel__traverse": ["@types/babel__traverse@7.28.0", "", { "dependencies": { "@babel/types": "^7.28.2" } }, "sha512-8PvcXf70gTDZBgt9ptxJ8elBeBjcLOAcOtoO/mPJjtji1+CdGbHgm77om1GrsPxsiE+uXIpNSK64UYaIwQXd4Q=="],
 
     "@types/bun": ["@types/bun@1.2.9", "", { "dependencies": { "bun-types": "1.2.9" } }, "sha512-epShhLGQYc4Bv/aceHbmBhOz1XgUnuTZgcxjxk+WXwNyDXavv5QHD1QEFV0FwbTSQtNq6g4ZcV6y0vZakTjswg=="],
 

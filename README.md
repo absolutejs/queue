@@ -31,7 +31,7 @@ bun add -d @absolutejs/doctor
 bun run absolute-doctor --queue --json
 ```
 
-Doctor reads JavaScript and TypeScript source for calls to `queue`,
+Queue uses the shared `@absolutejs/doctor/source` scanner to find calls to `queue`,
 `createQueueWorker` and `runQueueWorker` imported from this package. Each
 finding includes the file and line. For example, `queue({ registry, store,
 concurrency: 0 })` fails the settings check. Choose an integer from 1 to

@@ -1,14 +1,15 @@
+import { scanCalls } from '@absolutejs/doctor/source';
 import type { DiagnosticsProvider, Finding } from '@absolutejs/doctor';
 import { manifestSchema } from '@absolutejs/manifest';
 import { Value } from 'typebox/value';
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { lstatSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { DEFAULT_CONCURRENCY, DEFAULT_RUN_WORKER } from './constants';
 import {
 	absent,
 	unknown,
 	queuePackage,
-	inspectSource,
+	queueCall,
 	type Call
 } from './queueSource';
 import type { manifest } from './manifest';
@@ -191,112 +192,44 @@ function worker(call: Call): Result {
 				detail: 'In-process worker disabled. Verify a separate worker consumes the same store.'
 			};
 }
-const ignored = new Set([
-	'node_modules',
-	'target',
-	'dist',
-	'build',
-	'coverage',
-	'test',
-	'tests',
-	'__tests__',
-	'fixtures',
-	'vendor'
-]);
 const provider: DiagnosticsProvider = {
 	contract: 1,
 	check(ctx) {
 		const checks: Finding[] = [];
-		const dirs = [ctx.root];
-		let truncated = false;
-		let entries = 0,
-			bytes = 0,
-			skipped = 0;
-		const limit = () => [
-			...checks,
-			{
+		const { truncated, skipped } = scanCalls(
+			ctx.root,
+			(code) => code.includes(queuePackage),
+			(source, { file, id, label }) => {
+				const call = queueCall(source);
+				if (!call) return;
+				if (checks.length >= 96) return false;
+				checks.push(
+					{
+						id: id + '.concurrency',
+						label: label + ' concurrency',
+						...settings(call)
+					},
+					{
+						id: id + '.worker',
+						label: label + ' worker',
+						...worker(call)
+					},
+					{
+						id: id + '.store',
+						label: label + ' store',
+						...checkStore(file, call.store)
+					}
+				);
+			},
+			ctx.signal
+		);
+		if (truncated) {
+			checks.push({
 				id: 'limit',
 				label: 'Queue discovery',
-				status: 'warn' as const,
+				status: 'warn',
 				detail: 'Scan incomplete. Run from a smaller project directory.'
-			}
-		];
-		for (const dir of dirs) {
-			for (const entry of readdirSync(dir, { withFileTypes: true }).sort(
-				(a, b) => a.name.localeCompare(b.name)
-			)) {
-				if (++entries > 50000 || ctx.signal.aborted) return limit();
-				const name = entry.name;
-				if (name.startsWith('.')) continue;
-				const file = join(dir, name);
-				if (entry.isDirectory()) {
-					if (!ignored.has(name)) dirs.push(file);
-					continue;
-				}
-				if (
-					!entry.isFile() ||
-					!/\.[cm]?[jt]sx?$/.test(name) ||
-					/\.(test|spec|d)\.[cm]?[jt]sx?$/.test(name)
-				)
-					continue;
-				const calls: Call[] = [];
-				try {
-					const size = lstatSync(file).size;
-					if (size > 1024 * 1024) {
-						skipped++;
-						continue;
-					}
-					if ((bytes += size) > 32 * 1024 * 1024) return limit();
-					const code = readFileSync(file, 'utf8');
-					if (!code.includes(queuePackage)) continue;
-					inspectSource(file, code, (call) => {
-						if (checks.length + calls.length * 3 >= 96) {
-							truncated = true;
-							return;
-						}
-						calls.push(call);
-					});
-				} catch {
-					skipped++;
-					continue;
-				}
-				const path = relative(ctx.root, file).split(sep).join('/');
-				for (const call of calls) {
-					const id =
-						'call.' +
-						Bun.SHA256.hash(path + '#' + call.offset, 'hex').slice(
-							0,
-							20
-						);
-					const label =
-						path
-							.replace(
-								/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g,
-								'?'
-							)
-							.slice(-80) +
-						':' +
-						call.line;
-					checks.push(
-						{
-							id: id + '.concurrency',
-							label: label + ' concurrency',
-							...settings(call)
-						},
-						{
-							id: id + '.worker',
-							label: label + ' worker',
-							...worker(call)
-						},
-						{
-							id: id + '.store',
-							label: label + ' store',
-							...checkStore(file, call.store)
-						}
-					);
-				}
-				if (truncated) return limit();
-			}
+			});
 		}
 		if (skipped)
 			checks.push({
