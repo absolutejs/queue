@@ -152,6 +152,35 @@ try {
 	check(aliased, 'store', 'ok', /queue-redis/);
 	check(aliased, 'concurrency', 'ok', /9/);
 	check(aliased, 'worker', 'skip', /separate/);
+	const preset = 'node_modules/@team/config';
+	mkdirSync(join(root, preset), { recursive: true });
+	write(
+		preset + '/package.json',
+		JSON.stringify({
+			name: '@team/config',
+			version: '1.0.0',
+			exports: { './bun': './bun.json' }
+		})
+	);
+	write(
+		preset + '/bun.json',
+		JSON.stringify({
+			compilerOptions: {
+				paths: { '@/*': ['./*'], '~/store': ['./db/store'] }
+			}
+		})
+	);
+	write(
+		'tsconfig.json',
+		JSON.stringify({
+			extends: '@team/config/bun',
+			compilerOptions: { baseUrl: '.' }
+		})
+	);
+	const inherited = report();
+	check(inherited, 'store', 'ok', /queue-redis/);
+	check(inherited, 'concurrency', 'ok', /9/);
+	check(inherited, 'aliases', 'warn', /Bun/);
 	write('db/tsconfig.json', '{"extends":"./tsconfig.json"}');
 	check(report(), 'discovery', 'warn', /tsconfig.json/);
 	rmSync(join(root, 'db/tsconfig.json'));

@@ -13,7 +13,7 @@
         "@absolutejs/absolute": "0.20.0-beta.492",
         "@absolutejs/changelog": "^0.9.1",
         "@absolutejs/compute": "0.12.0",
-        "@absolutejs/doctor": "0.8.0",
+        "@absolutejs/doctor": "0.9.0",
         "@absolutejs/queue-postgres": "0.2.1",
         "@absolutejs/queue-redis": "0.0.6",
         "@types/bun": "1.2.9",
@@ -60,7 +60,7 @@
 
     "@absolutejs/devices-capacitor": ["@absolutejs/devices-capacitor@0.8.2", "", { "dependencies": { "@capacitor/app": "^8.0.0", "@capacitor/browser": "^8.0.0", "@capacitor/network": "^8.0.0", "@capacitor/preferences": "^8.0.0" }, "peerDependencies": { "@absolutejs/devices": "^0.7.0", "@capacitor/camera": ">=8.1 <9", "@capacitor/clipboard": ">=8 <9", "@capacitor/core": ">=8 <9", "@capacitor/file-viewer": ">=2 <3", "@capacitor/filesystem": ">=8.1 <9", "@capacitor/geolocation": ">=8.2 <9", "@capacitor/haptics": ">=8 <9", "@capacitor/keyboard": ">=8 <9", "@capacitor/local-notifications": ">=8.2 <8.3", "@capacitor/push-notifications": ">=8.1 <9", "@capacitor/share": ">=8 <9" }, "optionalPeers": ["@capacitor/camera", "@capacitor/clipboard", "@capacitor/file-viewer", "@capacitor/filesystem", "@capacitor/geolocation", "@capacitor/haptics", "@capacitor/keyboard", "@capacitor/local-notifications", "@capacitor/push-notifications", "@capacitor/share"] }, "sha512-azR/QmL6vVP/V2sjrwCiTusdw+1B8Oeu91/eox/HRg1i77AIKkyoECVi9CdpO8bryBQ2+dX/aG+thXGsdrSVpg=="],
 
-    "@absolutejs/doctor": ["@absolutejs/doctor@0.8.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@babel/parser": "7.29.20", "@babel/traverse": "7.29.20", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-rD/rMvSmy7Js0bdU39VBlzsw1fB9P+Kv+nuqEMG1WpaqX+cLkraoAJkw/chZkBq0GaZfb6UDZTItpZQT8SVy3A=="],
+    "@absolutejs/doctor": ["@absolutejs/doctor@0.9.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@babel/parser": "7.29.20", "@babel/traverse": "7.29.20", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-xgslcz5OkHJ/GSvZc6pAgzAW+wfjue6GHUCHNvCmKh2EdQBaj0+3wTJ+hQNaFR7s5RuIksN2lB1b04c0QrVxWg=="],
 
     "@absolutejs/handoff": ["@absolutejs/handoff@0.1.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-Gp6/JAqKQbKESDm/3QLDh9t7QPbllz7u/vgmXrIR3WrPFAlAGOyjOwFLtRlR2xpFiqYv9tODi1NcJENsFoWK1Q=="],
 

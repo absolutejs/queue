@@ -206,7 +206,7 @@ const provider: DiagnosticsProvider = {
 	contract: 1,
 	check(ctx) {
 		const checks: Finding[] = [];
-		const { truncated, skipped, configIssues } = scanCalls(
+		const { truncated, skipped, configIssues, presetWarning } = scanCalls(
 			ctx.root,
 			(code) => code.includes(queuePackage),
 			(source, { file, id, label }) => {
@@ -248,13 +248,20 @@ const provider: DiagnosticsProvider = {
 			ctx.signal,
 			{ followImports: true }
 		);
+		if (presetWarning && checks.length)
+			checks.push({
+				id: 'preset',
+				label: 'Inherited aliases',
+				status: 'warn',
+				detail: presetWarning
+			});
 		if (truncated) {
 			checks.push({
 				id: 'limit',
 				label: 'Queue discovery',
 				status: 'warn',
 				detail: configIssues
-					? 'Check tsconfig.json or jsconfig.json for invalid paths or unsupported extends. Only relative config files inside the project are supported.'
+					? 'Check tsconfig.json or jsconfig.json for invalid paths or unsupported extends. Check that inherited JSON presets are installed and exported.'
 					: 'Scan incomplete. Run from a smaller project directory.'
 			});
 		}

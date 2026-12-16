@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Trace settings through installed JSON presets and flag inherited aliases for Bun verification."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.10.9"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Follow configured path aliases in Queue diagnostics and warn about unsupported project settings."
 				}
 			],

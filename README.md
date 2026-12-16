@@ -48,7 +48,9 @@ They never import the app, start a worker, claim jobs or connect to a
 store. Queue 0.10.7 follows relative imports and explicit re-exports of
 settings, stores and Queue functions. From Queue 0.10.8, the shared scanner
 also follows exact and wildcard aliases in the nearest tsconfig.json or
-jsconfig.json, including local relative extends. Dynamic settings and custom stores can
+jsconfig.json, including local relative extends. Queue 0.10.9 reads installed
+JSON presets in `extends`. Verify inherited aliases in Bun. If a module fails
+to load, declare the alias in the app config. Dynamic settings and custom stores can
 remain unverified. Doctor reports incomplete scans when it reaches 32
 calls, 50,000 entries or 32 MiB of source, or skips files over 1 MiB.
 It ignores tests, fixtures, hidden paths, symlinks and common build output.
