@@ -131,6 +131,31 @@ try {
 		"import {useJobs} from './plugin';import options from './options';useJobs(options)"
 	);
 	const linked = report();
+	write(
+		'tsconfig.json',
+		JSON.stringify({
+			compilerOptions: {
+				baseUrl: '.',
+				paths: { '@/*': ['./*'], '~/store': ['./db/store'] }
+			}
+		})
+	);
+	write(
+		'options.ts',
+		"import {store} from '~/store';export default {store,concurrency:9,runWorker:false};"
+	);
+	write(
+		'app.ts',
+		"import {useJobs} from '@/plugin';import options from '@/options';useJobs(options)"
+	);
+	const aliased = report();
+	check(aliased, 'store', 'ok', /queue-redis/);
+	check(aliased, 'concurrency', 'ok', /9/);
+	check(aliased, 'worker', 'skip', /separate/);
+	write('db/tsconfig.json', '{"extends":"./tsconfig.json"}');
+	check(report(), 'discovery', 'warn', /tsconfig.json/);
+	rmSync(join(root, 'db/tsconfig.json'));
+	write('tsconfig.json', '{"compilerOptions":{"paths":{"@/*":["./*"]}}}');
 	check(linked, 'store', 'ok', /queue-redis/);
 	check(linked, 'worker', 'skip', /separate/);
 	check(linked, 'concurrency', 'ok', /7/);

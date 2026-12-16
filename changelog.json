@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Follow configured path aliases in Queue diagnostics and warn about unsupported project settings."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.10.8"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Follow relative imports and explicit re-exports in Queue diagnostics and resolve adapters from their importing modules."
 				}
 			],

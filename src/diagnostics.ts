@@ -206,7 +206,7 @@ const provider: DiagnosticsProvider = {
 	contract: 1,
 	check(ctx) {
 		const checks: Finding[] = [];
-		const { truncated, skipped } = scanCalls(
+		const { truncated, skipped, configIssues } = scanCalls(
 			ctx.root,
 			(code) => code.includes(queuePackage),
 			(source, { file, id, label }) => {
@@ -253,7 +253,9 @@ const provider: DiagnosticsProvider = {
 				id: 'limit',
 				label: 'Queue discovery',
 				status: 'warn',
-				detail: 'Scan incomplete. Run from a smaller project directory.'
+				detail: configIssues
+					? 'Check tsconfig.json or jsconfig.json for invalid paths or unsupported extends. Only relative config files inside the project are supported.'
+					: 'Scan incomplete. Run from a smaller project directory.'
 			});
 		}
 		if (skipped)
