@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/queue",
-	"version": "0.10.4",
+	"version": "0.10.5",
 	"description": "A durable, typed job queue for Elysia and the AbsoluteJS ecosystem",
 	"repository": {
 		"type": "git",
@@ -17,7 +17,8 @@
 	"license": "BUSL-1.1",
 	"author": "Alex Kahn",
 	"absolutejs": {
-		"manifestContract": 2
+		"manifestContract": 2,
+		"doctorContract": 1
 	},
 	"publishConfig": {
 		"access": "public"
@@ -32,14 +33,15 @@
 		"bun"
 	],
 	"scripts": {
-		"build": "rm -rf dist && bun build src/index.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external elysia && tsc --project tsconfig.build.json && absolute-manifest emit",
+		"build": "rm -rf dist && bun build src/index.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external elysia && bun build src/diagnostics.ts --outdir dist --target=bun --minify --external typebox --external @absolutejs/manifest --metafile=dist/diagnostics.meta.json && bun scripts/notices.ts && tsc --project tsconfig.build.json && absolute-manifest emit",
 		"config": "absolute config",
 		"test": "bun test",
 		"typecheck": "tsc --noEmit",
 		"format": "prettier --write \"./**/*.{ts,json,md}\"",
 		"release": "bun run format && bun run build && bun publish",
-		"check:package": "absolute-changelog check",
-		"prepublishOnly": "bun run check:package"
+		"check:package": "absolute-changelog check && bun test tests/queueSource.test.ts",
+		"prepublishOnly": "bun run check:package",
+		"test:doctor": "bun tests/doctor.mjs"
 	},
 	"dependencies": {
 		"@absolutejs/manifest": "^0.10.0",
@@ -52,6 +54,14 @@
 	"devDependencies": {
 		"@absolutejs/absolute": "0.20.0-beta.492",
 		"@absolutejs/changelog": "^0.9.1",
+		"@absolutejs/compute": "0.12.0",
+		"@absolutejs/doctor": "0.3.0",
+		"@absolutejs/queue-postgres": "0.2.1",
+		"@absolutejs/queue-redis": "0.0.6",
+		"@babel/parser": "7.29.20",
+		"@babel/traverse": "7.29.20",
+		"@babel/types": "7.29.20",
+		"@types/babel__traverse": "7.28.0",
 		"@types/bun": "1.2.9",
 		"elysia": "2.0.0-rc.0",
 		"exact-mirror": "1.2.4",
@@ -69,7 +79,11 @@
 			"import": "./dist/manifest.js",
 			"default": "./dist/manifest.js"
 		},
-		"./manifest.json": "./dist/manifest.json"
+		"./manifest.json": "./dist/manifest.json",
+		"./diagnostics": {
+			"types": "./dist/diagnostics.d.ts",
+			"import": "./dist/diagnostics.js"
+		}
 	},
 	"files": [
 		"CHANGELOG.md",

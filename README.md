@@ -8,7 +8,7 @@ It does **not** reinvent cron — pair it with
 [`@elysiajs/cron`](https://elysiajs.com/plugins/cron) for recurring triggers. Cron
 decides _when_; the queue guarantees the work _happens_ (once, surviving restarts).
 
-> Status: early (`0.4.0`). In-memory store, schema-defined typed registry, worker,
+> In-memory store, schema-defined typed registry, worker,
 > Elysia plugin, admin routes, standalone worker runner, a `runHandlerOnce`
 > helper for manual triggers / tests, and a control-plane `createWakeScheduler`
 > for waking idle-killed tenants. Production store:
@@ -19,6 +19,37 @@ decides _when_; the queue guarantees the work _happens_ (once, surviving restart
 ```bash
 bun add @absolutejs/queue elysia
 ```
+
+## Diagnose a Queue setup
+
+With Queue 0.10.5 or later installed directly in your project, run
+
+```sh
+bun run absolute doctor --queue
+# Standalone Bun
+bun add -d @absolutejs/doctor
+bun run absolute-doctor --queue --json
+```
+
+Doctor reads JavaScript and TypeScript source for calls to `queue`,
+`createQueueWorker` and `runQueueWorker` imported from this package. Each
+finding includes the file and line. For example, `queue({ registry, store,
+concurrency: 0 })` fails the settings check. Choose an integer from 1 to
+1000 or omit it for the default of 5.
+
+Doctor checks literal settings, simple local constants and the selected
+factory's published `queue/job-store` contract. Installing an adapter alone
+doesn't select it. With `runWorker: false`, check that a separate worker
+consumes the same store. A different process cannot drain an in-memory
+store. A worker sharing that instance must run in the same process.
+
+These checks describe source code, including calls in inactive branches.
+They never import the app, start a worker, claim jobs or connect to a
+store. Dynamic configuration, custom stores and wiring across files can
+remain unverified. Doctor reports incomplete scans when it reaches 32
+calls, 50,000 entries or 32 MiB of source, or skips files over 1 MiB.
+It ignores tests, fixtures, hidden paths, symlinks and common build output.
+Use `--metadata-only` to skip provider execution.
 
 ## Usage
 

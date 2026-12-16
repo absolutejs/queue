@@ -1,3 +1,4 @@
+import { DEFAULT_RUN_WORKER } from './constants';
 import { Elysia } from 'elysia';
 import { createQueueWorker } from './worker';
 import type {
@@ -35,7 +36,7 @@ export const queue = <Jobs extends JobMap>({
 	backoff,
 	concurrency,
 	registry,
-	runWorker = true,
+	runWorker = DEFAULT_RUN_WORKER,
 	store
 }: QueuePluginOptions<Jobs>) => {
 	const worker = createQueueWorker({ backoff, concurrency, registry, store });

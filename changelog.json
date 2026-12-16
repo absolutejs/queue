@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Check Queue settings, worker mode and store contracts from source with Doctor."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.10.5"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Depends on @absolutejs/telemetry 0.4.0, so an app installs one copy"
 				}
