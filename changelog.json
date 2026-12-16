@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Follow relative imports and explicit re-exports in Queue diagnostics and resolve adapters from their importing modules."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.10.7"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Queue diagnostics now use the shared Doctor source scanner for file limits, import bindings and call locations."
 				}
 			],

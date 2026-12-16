@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
 	existsSync,
 	mkdtempSync,
+	mkdirSync,
 	writeFileSync,
 	readFileSync,
 	rmSync,
@@ -115,8 +116,39 @@ try {
 		check(detailed, 'worker', 'skip', /separate/);
 		check(detailed, 'concurrency', 'ok', /Default/);
 	}
+	write('plugin.ts', "export {queue as useJobs} from '@absolutejs/queue';");
+	mkdirSync(join(root, 'db'));
+	write(
+		'db/store.ts',
+		"import {createRedisJobStore as make} from '@absolutejs/queue-redis';export const store=make(secret);throw Error('PRIVATE_MARKER');"
+	);
+	write(
+		'options.ts',
+		"import {store} from './db/store.js';export default {store,concurrency:7,runWorker:false} as const;"
+	);
+	write(
+		'app.ts',
+		"import {useJobs} from './plugin';import options from './options';useJobs(options)"
+	);
+	const linked = report();
+	check(linked, 'store', 'ok', /queue-redis/);
+	check(linked, 'worker', 'skip', /separate/);
+	check(linked, 'concurrency', 'ok', /7/);
+	write(
+		'options.ts',
+		"import {store} from './db/store';export default {store,concurrency:0};"
+	);
+	check(report(undefined, 1), 'concurrency', 'fail');
+	write(
+		'options.ts',
+		"import {store} from './db/store';export default {store};"
+	);
 	const adapter = join(root, 'node_modules/@absolutejs/queue-redis');
-	renameSync(adapter, adapter + '-hidden');
+	const nested = join(root, 'db/node_modules/@absolutejs');
+	mkdirSync(nested, { recursive: true });
+	renameSync(adapter, join(nested, 'queue-redis'));
+	check(report(), 'store', 'ok', /queue-redis/);
+	renameSync(join(nested, 'queue-redis'), adapter + '-hidden');
 	check(report(undefined, 1), 'store', 'fail', /compatible adapter/);
 	renameSync(adapter + '-hidden', adapter);
 	// Replace a fixture file by rename to leave Bun's hardlinked cache untouched.

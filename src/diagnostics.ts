@@ -20,6 +20,16 @@ const metadata = JSON.parse(
 ) as typeof manifest;
 const slot = metadata.slots!.store!;
 type Result = Pick<Finding, 'status' | 'detail'>;
+function sameQueue(file: string) {
+	try {
+		return (
+			Bun.resolveSync(queuePackage + '/manifest.json', dirname(file)) ===
+			join(import.meta.dir, 'manifest.json')
+		);
+	} catch {
+		return false;
+	}
+}
 function checkStore(file: string, store: Call['store']): Result {
 	if (store === absent)
 		return {
@@ -29,7 +39,7 @@ function checkStore(file: string, store: Call['store']): Result {
 	if (store === unknown)
 		return {
 			status: 'skip',
-			detail: 'Store wiring is dynamic or outside this module.'
+			detail: 'Store wiring could not be determined statically.'
 		};
 	const selected = slot.known
 		?.map((s) => s.split('#')[0]!)
@@ -44,7 +54,7 @@ function checkStore(file: string, store: Call['store']): Result {
 	let implementations = metadata.implements;
 	if (selected !== queuePackage) {
 		try {
-			const dir = dirname(file);
+			const dir = dirname(store.importFile ?? file);
 			const path = Bun.resolveSync(selected + '/manifest.json', dir);
 			if (
 				!path.endsWith('.json') ||
@@ -99,7 +109,7 @@ function checkStore(file: string, store: Call['store']): Result {
 				'. Jobs are local to this process.'
 		};
 	try {
-		Bun.resolveSync(store.from, dirname(file));
+		Bun.resolveSync(store.from, dirname(store.importFile ?? file));
 	} catch {
 		return {
 			status: 'fail',
@@ -202,6 +212,20 @@ const provider: DiagnosticsProvider = {
 			(source, { file, id, label }) => {
 				const call = queueCall(source);
 				if (!call) return;
+				if (
+					!sameQueue(source.importFile ?? file) ||
+					(typeof call.store !== 'symbol' &&
+						call.store.from === queuePackage &&
+						!sameQueue(call.store.importFile ?? file))
+				) {
+					checks.push({
+						id: id + '.installation',
+						label: label + ' Queue installation',
+						status: 'skip',
+						detail: 'This call may use a different Queue installation.'
+					});
+					return checks.length < 96;
+				}
 				if (checks.length >= 96) return false;
 				checks.push(
 					{
@@ -221,7 +245,8 @@ const provider: DiagnosticsProvider = {
 					}
 				);
 			},
-			ctx.signal
+			ctx.signal,
+			{ followImports: true }
 		);
 		if (truncated) {
 			checks.push({
@@ -245,7 +270,7 @@ const provider: DiagnosticsProvider = {
 				id: 'wiring',
 				label: 'Queue wiring',
 				status: 'skip',
-				detail: 'No directly imported Queue calls found. Runtime wiring unverified.'
+				detail: 'No supported Queue calls found. Runtime wiring unverified.'
 			});
 		return checks;
 	}

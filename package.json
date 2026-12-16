@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/queue",
-	"version": "0.10.6",
+	"version": "0.10.7",
 	"description": "A durable, typed job queue for Elysia and the AbsoluteJS ecosystem",
 	"repository": {
 		"type": "git",
@@ -55,7 +55,7 @@
 		"@absolutejs/absolute": "0.20.0-beta.492",
 		"@absolutejs/changelog": "^0.9.1",
 		"@absolutejs/compute": "0.12.0",
-		"@absolutejs/doctor": "0.6.0",
+		"@absolutejs/doctor": "0.7.0",
 		"@absolutejs/queue-postgres": "0.2.1",
 		"@absolutejs/queue-redis": "0.0.6",
 		"@types/bun": "1.2.9",

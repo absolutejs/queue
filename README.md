@@ -37,7 +37,7 @@ finding includes the file and line. For example, `queue({ registry, store,
 concurrency: 0 })` fails the settings check. Choose an integer from 1 to
 1000 or omit it for the default of 5.
 
-Doctor checks literal settings, simple local constants and the selected
+Doctor checks literal settings, simple constants and the selected
 factory's published `queue/job-store` contract. Installing an adapter alone
 doesn't select it. With `runWorker: false`, check that a separate worker
 consumes the same store. A different process cannot drain an in-memory
@@ -45,7 +45,8 @@ store. A worker sharing that instance must run in the same process.
 
 These checks describe source code, including calls in inactive branches.
 They never import the app, start a worker, claim jobs or connect to a
-store. Dynamic configuration, custom stores and wiring across files can
+store. Queue 0.10.7 follows relative imports and explicit re-exports of
+settings, stores and Queue functions. Dynamic settings and custom stores can
 remain unverified. Doctor reports incomplete scans when it reaches 32
 calls, 50,000 entries or 32 MiB of source, or skips files over 1 MiB.
 It ignores tests, fixtures, hidden paths, symlinks and common build output.
