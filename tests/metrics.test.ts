@@ -24,11 +24,20 @@ describe('worker.metrics() — 0.1.0', () => {
 			deadLettered: 0,
 			draining: false,
 			failed: 0,
+			failedPollsInRow: 0,
+			lastPollAt: null,
+			lastPollError: null,
 			lastTickMs: 0,
+			leaseMs: 30_000,
+			lostClaims: 0,
+			oldestActiveMs: 0,
+			oldestPollMs: 0,
+			pollIntervalMs: 1000,
 			polls: 0,
 			reaped: 0,
 			retried: 0,
-			runs: 0
+			runs: 0,
+			running: false
 		});
 	});
 
