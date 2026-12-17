@@ -6,7 +6,8 @@ import type {
 	JobId,
 	JobMap,
 	JobRegistry,
-	JobStore
+	JobStore,
+	QueueWorkerDiagnostics
 } from './types';
 
 export type QueueEnqueueOptions = {
@@ -16,6 +17,7 @@ export type QueueEnqueueOptions = {
 };
 
 export type QueueDecorator<Jobs extends JobMap> = {
+	diagnostics: () => QueueWorkerDiagnostics;
 	enqueue: <Kind extends keyof Jobs>(
 		kind: Kind,
 		payload: Jobs[Kind],
@@ -42,6 +44,10 @@ export const queue = <Jobs extends JobMap>({
 	const worker = createQueueWorker({ backoff, concurrency, registry, store });
 
 	const decorator: QueueDecorator<Jobs> = {
+		diagnostics: () =>
+			runWorker
+				? worker.diagnostics()
+				: { ...worker.diagnostics(), mode: 'disabled' },
 		enqueue: (kind, payload, options) =>
 			store.enqueue({
 				idempotencyKey: options?.idempotencyKey,

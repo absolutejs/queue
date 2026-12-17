@@ -312,3 +312,9 @@ stopped; upgrading a producer alone cannot change that older process.
 ### Deployment drain
 
 Call `worker.drain()` before retiring a process. It stops new claims while existing claims and handlers finish. Wait until both `worker.metrics().active` and `worker.metrics().claiming` are zero before terminating the process. `worker.stop()` waits for pending polls, database claims, and handlers itself. If deployment rolls back, `worker.resume()` permits claims again. Pending claims reserve concurrency so overlapping polls cannot overfill the worker.
+
+## Runtime diagnostics
+
+Call `worker.diagnostics()` or, inside an Elysia handler, `queue.diagnostics()` from the request context and save the result with `await Bun.write("queue.json", JSON.stringify(report))`. Run `absolute-doctor --queue --evidence queue.json` within one minute. Active age starts at the polling timestamp used for the lease. Reaps, rejected claim tokens, retries, dead letters and tick errors accumulate over this worker’s lifetime. A later successful tick indicates polling resumed. It cannot establish whether a particular job finished or whether other workers are serving the store.
+
+Doctor 0.20 or later reads a local, operator-supplied snapshot. Capture it in the running process. It omits task names, payloads and error messages. Keep the file private.

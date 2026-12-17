@@ -69,6 +69,27 @@ export const createQueueWorker = <Jobs extends JobMap>({
 	let polls = 0;
 	let reaped = 0;
 	let lastTickMs = 0;
+	let lostClaims = 0,
+		tickErrors = 0,
+		lastTickFailed = false;
+	const attempts = new Set<{ start: number }>();
+	const reads = new Set<{ start: number }>();
+	// Concurrent store reads can finish in a different order than they started.
+	const oldest = (set: typeof reads) => {
+		const now = performance.now();
+		let start = now;
+		for (const attempt of set) start = Math.min(start, attempt.start);
+		return Math.floor(now - start);
+	};
+	const accepted = (ok: boolean) => {
+		if (!ok) lostClaims++;
+		return ok;
+	};
+	const kinds = () =>
+		registry
+			.kinds()
+			.filter((kind) => registry.getHandler(kind))
+			.map(String);
 
 	// Compile a validator per kind so a job whose persisted payload no longer
 	// matches the schema (stale data, schema drift) is dead-lettered instead of
@@ -85,13 +106,18 @@ export const createQueueWorker = <Jobs extends JobMap>({
 				'The fenced store returned a job without a claim token'
 			);
 		const complete = async () => {
-			if (fenced) return store.completeClaim!(job.id, job.claimToken!);
+			if (fenced)
+				return accepted(
+					await store.completeClaim!(job.id, job.claimToken!)
+				);
 			await store.complete(job.id);
 			return true;
 		};
 		const fail = async (options: FailOptions) => {
 			if (fenced)
-				return store.failClaim!(job.id, job.claimToken!, options);
+				return accepted(
+					await store.failClaim!(job.id, job.claimToken!, options)
+				);
 			await store.fail(job.id, options);
 			return true;
 		};
@@ -233,6 +259,8 @@ export const createQueueWorker = <Jobs extends JobMap>({
 		const generation = stopGeneration;
 		polls += 1;
 		polling += 1;
+		const read = { start: performance.now() };
+		reads.add(read);
 		try {
 			reaped += await store.reapStuck({ leaseMs, now: tickStart });
 			const capacity =
@@ -245,10 +273,7 @@ export const createQueueWorker = <Jobs extends JobMap>({
 			let claimed;
 			try {
 				claimed = await store.claimDue({
-					kinds: registry
-						.kinds()
-						.filter((kind) => registry.getHandler(kind))
-						.map(String),
+					kinds: kinds(),
 					limit: capacity,
 					now: tickStart,
 					workerId
@@ -259,18 +284,28 @@ export const createQueueWorker = <Jobs extends JobMap>({
 			}
 			// Register handlers in the same synchronous continuation that clears
 			// claiming, so drain observers never see an idle gap after a claim.
+			reads.delete(read);
 			await Promise.all(
 				claimed.map(async (job) => {
 					active += 1;
+					const attempt = { start: read.start };
+					attempts.add(attempt);
 					try {
 						await runJob(job);
 					} finally {
+						attempts.delete(attempt);
 						active -= 1;
 					}
 				})
 			);
+			lastTickFailed = false;
 			return claimed.length;
+		} catch (error) {
+			tickErrors++;
+			lastTickFailed = true;
+			throw error;
 		} finally {
+			reads.delete(read);
 			polling -= 1;
 			lastTickMs = Date.now() - tickStart;
 		}
@@ -304,6 +339,45 @@ export const createQueueWorker = <Jobs extends JobMap>({
 	});
 
 	return {
+		diagnostics: () => {
+			const {
+				active,
+				capacity,
+				completed,
+				deadLettered,
+				draining,
+				polls,
+				reaped,
+				retried
+			} = metrics();
+			return {
+				package: '@absolutejs/queue',
+				kind: 'queue-worker',
+				contract: 1,
+				observedAt: Date.now(),
+				mode: running
+					? 'automatic'
+					: stopGeneration
+						? 'stopped'
+						: 'manual',
+				handlers: kinds().length,
+				active,
+				capacity,
+				completed,
+				deadLettered,
+				draining,
+				polls,
+				reaped,
+				retried,
+				leaseMs,
+				oldestActiveMs: oldest(attempts),
+				oldestPollMs: oldest(reads),
+				pendingPolls: reads.size,
+				lostClaims,
+				tickErrors,
+				lastTickFailed
+			};
+		},
 		drain: () => {
 			draining = true;
 		},

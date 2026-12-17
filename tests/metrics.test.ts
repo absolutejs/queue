@@ -250,3 +250,56 @@ describe('inMemoryJobStore.snapshot() / restore() — 0.1.0', () => {
 		expect(snap.jobs.length).toBe(before);
 	});
 });
+
+it('records blocked reads, lease age, fencing and polling recovery without payloads', async () => {
+	const store = createInMemoryJobStore(jobs);
+	const registry = createJobRegistry(jobs).on('always.fail', async () => {
+		await gate.promise;
+	});
+	const gate = Promise.withResolvers<void>();
+	const read = Promise.withResolvers<void>();
+	const claim = store.claimDue.bind(store);
+	let broken = true;
+	const worker = createQueueWorker({
+		registry,
+		concurrency: 1,
+		store: {
+			...store,
+			claimDue: async (opts) => {
+				if (broken) throw Error('PRIVATE_MARKER');
+				await read.promise;
+				return claim(opts);
+			},
+			completeClaim: async () => false
+		}
+	});
+	await store.enqueue({
+		kind: 'always.fail',
+		payload: { reason: 'PRIVATE_MARKER' }
+	});
+	await expect(worker.runOnce()).rejects.toThrow();
+	expect(worker.diagnostics()).toMatchObject({
+		lastTickFailed: true,
+		tickErrors: 1
+	});
+	broken = false;
+	const tick = worker.runOnce();
+	await Bun.sleep(10);
+	expect(worker.diagnostics().oldestPollMs).toBeGreaterThan(0);
+	read.resolve();
+	await Bun.sleep(10);
+	expect(worker.diagnostics()).toMatchObject({ active: 1, pendingPolls: 0 });
+	expect(worker.diagnostics().oldestActiveMs).toBeGreaterThan(0);
+	gate.resolve();
+	await tick;
+	expect(worker.diagnostics()).toMatchObject({
+		lostClaims: 1,
+		completed: 0,
+		oldestActiveMs: 0,
+		lastTickFailed: false,
+		tickErrors: 1
+	});
+	expect(JSON.stringify(worker.diagnostics())).not.toContain(
+		'PRIVATE_MARKER'
+	);
+});

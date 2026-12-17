@@ -6,6 +6,24 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Expose worker diagnostics for poll health, lease age, lost claims and recovery.",
+					"symbols": [
+						"QueueWorker",
+						"QueueWorkerDiagnostics",
+						"QueueDecorator",
+						"createQueueWorker",
+						"queue",
+						"runQueueWorker"
+					]
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.10.10"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Trace settings through installed JSON presets and flag inherited aliases for Bun verification."
 				}
 			],

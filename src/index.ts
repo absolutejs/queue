@@ -53,6 +53,7 @@ export type {
 	ListJobsOptions,
 	QueueWorker,
 	QueueWorkerMetrics,
+	QueueWorkerDiagnostics,
 	ReapStuckOptions,
 	WakeCatchUpMode,
 	WakeEntry,

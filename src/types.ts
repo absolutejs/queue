@@ -173,6 +173,7 @@ export type CreateQueueWorkerOptions<Jobs extends JobMap> = {
 };
 
 export type QueueWorker = {
+	diagnostics: () => QueueWorkerDiagnostics;
 	runOnce: () => Promise<number>;
 	resume: () => void;
 	start: () => void;
@@ -396,4 +397,30 @@ export type WakeScheduler = {
 	 * are skipped (and counted in `skippedTicks`) rather than double-fired.
 	 */
 	tick: () => Promise<number>;
+};
+
+export type QueueWorkerDiagnostics = Pick<
+	QueueWorkerMetrics,
+	| 'active'
+	| 'capacity'
+	| 'completed'
+	| 'deadLettered'
+	| 'draining'
+	| 'polls'
+	| 'reaped'
+	| 'retried'
+> & {
+	package: '@absolutejs/queue';
+	contract: 1;
+	kind: 'queue-worker';
+	observedAt: number;
+	mode: 'automatic' | 'manual' | 'stopped' | 'disabled';
+	handlers: number;
+	leaseMs: number;
+	oldestActiveMs: number;
+	oldestPollMs: number;
+	pendingPolls: number;
+	lostClaims: number;
+	tickErrors: number;
+	lastTickFailed: boolean;
 };
