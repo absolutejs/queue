@@ -318,3 +318,31 @@ Call `worker.drain()` before retiring a process. It stops new claims while exist
 Call `worker.diagnostics()` or, inside an Elysia handler, `queue.diagnostics()` from the request context and save the result with `await Bun.write("queue.json", JSON.stringify(report))`. Run `absolute-doctor --queue --evidence queue.json` within one minute. Active age starts at the polling timestamp used for the lease. Reaps, rejected claim tokens, retries, dead letters and tick errors accumulate over this worker’s lifetime. A later successful tick indicates polling resumed. It cannot establish whether a particular job finished or whether other workers are serving the store.
 
 Doctor 0.20 or later reads a local, operator-supplied snapshot. Capture it in the running process. It omits task names, payloads and error messages. Keep the file private.
+
+## Health checks for status pages
+
+`@absolutejs/queue/health` gives [`@absolutejs/health`](https://www.npmjs.com/package/@absolutejs/health)
+described checks. A status page reads them from `/readyz/describe`.
+
+```ts
+import { createHealthChecker, healthPlugin } from '@absolutejs/health';
+import { createQueueHealthChecks } from '@absolutejs/queue/health';
+
+const checks = createQueueHealthChecks({ worker, store });
+app.use(healthPlugin(createHealthChecker({ checks })));
+```
+
+With the `queue` plugin, pass the decorator: `createQueueHealthChecks({ worker: queue, store: queue.store })`.
+
+| Check            | Fails when                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `queue_backlog`  | the oldest due job has waited 30 minutes (warns at 5)                                            |
+| `queue_worker`   | the poll loop stopped, a store call hung, or 3 polls failed in a row                             |
+| `queue_lease`    | a job ran past its lease and may run twice (warns at 80%)                                        |
+| `queue_failures` | half the runs in 5 minutes failed; warns at 10%, and on dead letters, lost claims or reaped jobs |
+
+An empty queue passes. `queue_backlog` needs a store with `oldestDue`
+(the in-memory store has it). It is seen by the team by default; pass
+`audience: "public"` and a `title` when people wait on these jobs. A worker that
+does not run jobs in this process (`runWorker: false`) or runs them on demand
+passes `queue_worker`. Every threshold is an option.

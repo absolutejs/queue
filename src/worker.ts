@@ -72,6 +72,10 @@ export const createQueueWorker = <Jobs extends JobMap>({
 	let lostClaims = 0,
 		tickErrors = 0,
 		lastTickFailed = false;
+	// 0.11.0: when the loop last finished a poll, and how it is failing.
+	let lastPollAt: number | null = null;
+	let failedPollsInRow = 0;
+	let lastPollError: string | null = null;
 	const attempts = new Set<{ start: number }>();
 	const reads = new Set<{ start: number }>();
 	// Concurrent store reads can finish in a different order than they started.
@@ -299,15 +303,20 @@ export const createQueueWorker = <Jobs extends JobMap>({
 				})
 			);
 			lastTickFailed = false;
+			failedPollsInRow = 0;
 			return claimed.length;
 		} catch (error) {
 			tickErrors++;
 			lastTickFailed = true;
+			failedPollsInRow++;
+			lastPollError =
+				error instanceof Error ? error.message : String(error);
 			throw error;
 		} finally {
 			reads.delete(read);
 			polling -= 1;
 			lastTickMs = Date.now() - tickStart;
+			lastPollAt = Date.now();
 		}
 	};
 
@@ -331,11 +340,20 @@ export const createQueueWorker = <Jobs extends JobMap>({
 		deadLettered,
 		draining,
 		failed,
+		failedPollsInRow,
+		lastPollAt,
+		lastPollError,
 		lastTickMs,
+		leaseMs,
+		lostClaims,
+		oldestActiveMs: oldest(attempts),
+		oldestPollMs: oldest(reads),
+		pollIntervalMs,
 		polls,
 		reaped,
 		retried,
-		runs
+		runs,
+		running
 	});
 
 	return {

@@ -115,7 +115,15 @@ export type JobStore<Jobs extends JobMap> = {
 	) => Promise<Job<Jobs, Kind>[]>;
 	reapStuck: (options: ReapStuckOptions) => Promise<number>;
 	retry?: (id: JobId) => Promise<boolean>;
+	/**
+	 * The pending job that has waited longest past its `runAt` (`runAt <= now`),
+	 * or `undefined` when none is due. Lets health checks report how late
+	 * jobs are. Added in 0.11.0.
+	 */
+	oldestDue?: (now: number) => Promise<OldestDueJob | undefined>;
 };
+
+export type OldestDueJob = { kind: string; runAt: number };
 
 export type JobRegistry<Jobs extends JobMap> = {
 	getHandler: <Kind extends keyof Jobs>(
@@ -232,6 +240,22 @@ export type QueueWorkerMetrics = {
 	polls: number;
 	reaped: number;
 	lastTickMs: number;
+	/** `Date.now()` when the loop last finished a poll, or `null` before the first. Added in 0.11.0. */
+	lastPollAt: number | null;
+	/** Polls that failed since the last one that worked. Added in 0.11.0. */
+	failedPollsInRow: number;
+	/** Why the last failed poll failed, or `null`. Added in 0.11.0. */
+	lastPollError: string | null;
+	/** Claims that were no longer this worker's when it finished: the job may have run twice. Added in 0.11.0. */
+	lostClaims: number;
+	/** How long the longest-running handler has run, in ms. Added in 0.11.0. */
+	oldestActiveMs: number;
+	/** How long the oldest unfinished store call has taken, in ms. Added in 0.11.0. */
+	oldestPollMs: number;
+	leaseMs: number;
+	pollIntervalMs: number;
+	/** Whether the automatic loop is running (`start()` without `stop()`). Added in 0.11.0. */
+	running: boolean;
 };
 
 /**

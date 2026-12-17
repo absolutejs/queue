@@ -7,7 +7,8 @@ import type {
 	JobMap,
 	JobRegistry,
 	JobStore,
-	QueueWorkerDiagnostics
+	QueueWorkerDiagnostics,
+	QueueWorkerMetrics
 } from './types';
 
 export type QueueEnqueueOptions = {
@@ -18,6 +19,8 @@ export type QueueEnqueueOptions = {
 
 export type QueueDecorator<Jobs extends JobMap> = {
 	diagnostics: () => QueueWorkerDiagnostics;
+	/** The worker's operator snapshot (see `QueueWorker.metrics`). Added in 0.11.0. */
+	metrics: () => QueueWorkerMetrics;
 	enqueue: <Kind extends keyof Jobs>(
 		kind: Kind,
 		payload: Jobs[Kind],
@@ -48,6 +51,7 @@ export const queue = <Jobs extends JobMap>({
 			runWorker
 				? worker.diagnostics()
 				: { ...worker.diagnostics(), mode: 'disabled' },
+		metrics: () => worker.metrics(),
 		enqueue: (kind, payload, options) =>
 			store.enqueue({
 				idempotencyKey: options?.idempotencyKey,

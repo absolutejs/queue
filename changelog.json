@@ -5,6 +5,37 @@
 		{
 			"changes": [
 				{
+					"detail": "A new subpath, `@absolutejs/queue/health`, gives `@absolutejs/health` described checks a status page can import from `/readyz/describe`. `queue_backlog` reports how long the oldest due job has waited (warns at 5 minutes, fails at 30; an empty queue passes). `queue_worker` fails when the poll loop stops finishing polls, a store call hangs, or polls fail three times in a row. `queue_lease` fails when a job runs past its lease and may run twice. `queue_failures` grades the failure share over a window and warns on dead letters, lost claims and reaped jobs. `@absolutejs/health` is an optional peer used for types only.",
+					"kind": "added",
+					"summary": "Health checks for Queue, described for status pages",
+					"symbols": [
+						"createQueueHealthChecks",
+						"QueueHealthOptions",
+						"QueueHealthWorker",
+						"QueueHealthStore"
+					]
+				},
+				{
+					"detail": "`worker.metrics()` adds `lastPollAt`, `failedPollsInRow`, `lastPollError`, `lostClaims`, `oldestActiveMs`, `oldestPollMs`, `leaseMs`, `pollIntervalMs` and `running`, and the `queue` decorator exposes `metrics()`. Stores may implement the new optional `oldestDue(now)`, which returns the kind and `runAt` of the pending job that has waited longest past its time; the in-memory store does.",
+					"kind": "added",
+					"summary": "Worker metrics show poll health and job age; stores can report their oldest due job",
+					"symbols": [
+						"QueueWorkerMetrics",
+						"QueueWorker",
+						"QueueDecorator",
+						"JobStore",
+						"OldestDueJob",
+						"createInMemoryJobStore",
+						"queue"
+					]
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.11.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Expose worker diagnostics for poll health, lease age, lost claims and recovery.",
 					"symbols": [

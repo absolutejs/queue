@@ -122,6 +122,19 @@ export const createInMemoryJobStore = <const Def extends JobDefinition>(
 
 			jobs.set(id, { ...job, status: 'done', updatedAt: Date.now() });
 		},
+		oldestDue: async (now) => {
+			let oldest: Job<Jobs> | undefined;
+			for (const job of jobs.values())
+				if (
+					job.status === 'pending' &&
+					job.runAt <= now &&
+					(oldest === undefined || job.runAt < oldest.runAt)
+				)
+					oldest = job;
+			return oldest === undefined
+				? undefined
+				: { kind: String(oldest.kind), runAt: oldest.runAt };
+		},
 		countByStatus: async () => {
 			const counts: Record<JobStatus, number> = {
 				canceled: 0,

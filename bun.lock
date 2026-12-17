@@ -14,6 +14,7 @@
         "@absolutejs/changelog": "^0.9.1",
         "@absolutejs/compute": "0.12.0",
         "@absolutejs/doctor": "0.9.0",
+        "@absolutejs/health": "^0.6.0",
         "@absolutejs/queue-postgres": "0.2.1",
         "@absolutejs/queue-redis": "0.0.6",
         "@types/bun": "1.2.9",
@@ -23,8 +24,12 @@
         "typescript": "5.8.3",
       },
       "peerDependencies": {
+        "@absolutejs/health": ">=0.6.0 <1.0.0",
         "elysia": "^2.0.0-rc.0",
       },
+      "optionalPeers": [
+        "@absolutejs/health",
+      ],
     },
   },
   "packages": {
@@ -63,6 +68,8 @@
     "@absolutejs/doctor": ["@absolutejs/doctor@0.9.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@babel/parser": "7.29.20", "@babel/traverse": "7.29.20", "semver": "^7", "typebox": "^1.4.8" }, "bin": { "absolute-doctor": "dist/cli.js" } }, "sha512-xgslcz5OkHJ/GSvZc6pAgzAW+wfjue6GHUCHNvCmKh2EdQBaj0+3wTJ+hQNaFR7s5RuIksN2lB1b04c0QrVxWg=="],
 
     "@absolutejs/handoff": ["@absolutejs/handoff@0.1.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-Gp6/JAqKQbKESDm/3QLDh9t7QPbllz7u/vgmXrIR3WrPFAlAGOyjOwFLtRlR2xpFiqYv9tODi1NcJENsFoWK1Q=="],
+
+    "@absolutejs/health": ["@absolutejs/health@0.6.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"] }, "sha512-Mgg0vOT9gEeWPrXZq9oQkuIavWQUU5u1U8YhK//CE6efeqDa1RVmHqtaIEZMkDG59WhXR92Z/eUvyoRBHf44EA=="],
 
     "@absolutejs/http": ["@absolutejs/http@0.0.2", "", {}, "sha512-dR7gIgS/05dpn7bfdBDiesPZp+32Mm4wBWDMoQHIsJIhWf5RtyGNoQrDrczBfoql4ehjD/p9DdDOgHD1RDSe3g=="],
 
