@@ -258,7 +258,10 @@ export const createQueueWorker = <Jobs extends JobMap>({
 		}
 	};
 
-	const tick = async () => {
+	// `wait`: runOnce waits for the jobs it claimed. The automatic loop does
+	// not: it starts them and keeps polling, so a slot a finished job frees
+	// is filled at the next poll instead of after the whole batch (0.11.1).
+	const tick = async (wait = true) => {
 		const tickStart = Date.now();
 		const generation = stopGeneration;
 		polls += 1;
@@ -289,19 +292,24 @@ export const createQueueWorker = <Jobs extends JobMap>({
 			// Register handlers in the same synchronous continuation that clears
 			// claiming, so drain observers never see an idle gap after a claim.
 			reads.delete(read);
-			await Promise.all(
-				claimed.map(async (job) => {
-					active += 1;
-					const attempt = { start: read.start };
-					attempts.add(attempt);
-					try {
-						await runJob(job);
-					} finally {
-						attempts.delete(attempt);
-						active -= 1;
-					}
-				})
-			);
+			const started = claimed.map(async (job) => {
+				active += 1;
+				const attempt = { start: read.start };
+				attempts.add(attempt);
+				try {
+					await runJob(job);
+				} finally {
+					attempts.delete(attempt);
+					active -= 1;
+				}
+			});
+			if (wait) await Promise.all(started);
+			else
+				started.forEach((run, index) =>
+					run.catch((error: unknown) =>
+						onError?.(error, claimed[index])
+					)
+				);
 			lastTickFailed = false;
 			failedPollsInRow = 0;
 			return claimed.length;
@@ -324,7 +332,7 @@ export const createQueueWorker = <Jobs extends JobMap>({
 		if (!running) return;
 
 		try {
-			await tick();
+			await tick(false);
 		} catch (error) {
 			onError?.(error);
 		} finally {
@@ -403,7 +411,7 @@ export const createQueueWorker = <Jobs extends JobMap>({
 		resume: () => {
 			draining = false;
 		},
-		runOnce: tick,
+		runOnce: () => tick(),
 		start: () => {
 			if (running) return;
 			running = true;
