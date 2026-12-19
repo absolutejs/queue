@@ -48,6 +48,7 @@ export type {
 	JobMapFromDefinition,
 	JobRegistry,
 	JobStatus,
+	JobFailureOutcome,
 	JobStore,
 	ListByKindOptions,
 	ListJobsOptions,

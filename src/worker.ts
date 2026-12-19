@@ -117,6 +117,7 @@ export const createQueueWorker = <Jobs extends JobMap>({
 			await store.complete(job.id);
 			return true;
 		};
+		const attempt = job.attempts + 1;
 		const fail = async (options: FailOptions) => {
 			if (fenced)
 				return accepted(
@@ -141,15 +142,19 @@ export const createQueueWorker = <Jobs extends JobMap>({
 		try {
 			const handler = registry.getHandler(job.kind);
 			if (!handler) {
+				const error = new Error(
+					`No handler registered for kind "${String(job.kind)}"`
+				);
 				if (
 					!(await fail({
 						dead: true,
-						error: `No handler registered for kind "${String(job.kind)}"`
+						error: error.message
 					}))
 				)
 					return;
 				failed += 1;
 				deadLettered += 1;
+				onError?.(error, job, { attempt, status: 'dead' });
 
 				return;
 			}
@@ -170,7 +175,8 @@ export const createQueueWorker = <Jobs extends JobMap>({
 				deadLettered += 1;
 				onError?.(
 					new QueuePayloadValidationError(String(job.kind), issues),
-					job
+					job,
+					{ attempt, status: 'dead' }
 				);
 
 				return;
@@ -214,14 +220,16 @@ export const createQueueWorker = <Jobs extends JobMap>({
 				completed += 1;
 				span.setStatus({ code: 1 /* OK */ });
 			} catch (error) {
-				const attempt = job.attempts + 1;
 				const message =
 					error instanceof Error ? error.message : String(error);
 
 				const isDead =
 					error instanceof NonRetryableJobError ||
 					attempt >= job.maxAttempts;
-				if (isDead) {
+				const retryAt = isDead
+					? undefined
+					: Date.now() + backoff(attempt);
+				if (retryAt === undefined) {
 					if (!(await fail({ dead: true, error: message }))) return;
 					failed += 1;
 					deadLettered += 1;
@@ -229,7 +237,7 @@ export const createQueueWorker = <Jobs extends JobMap>({
 					if (
 						!(await fail({
 							error: message,
-							retryAt: Date.now() + backoff(attempt)
+							retryAt
 						}))
 					)
 						return;
@@ -246,7 +254,13 @@ export const createQueueWorker = <Jobs extends JobMap>({
 					message
 				});
 
-				onError?.(error, job);
+				onError?.(
+					error,
+					job,
+					retryAt === undefined
+						? { attempt, status: 'dead' }
+						: { attempt, status: 'retrying', retryAt }
+				);
 			} finally {
 				if (timeoutTimer) clearTimeout(timeoutTimer);
 			}

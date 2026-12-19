@@ -365,3 +365,7 @@ the store. Record the start before dispatch, and retain a failed or interrupted
 claim for review. A ticket expires in two minutes by default. Validate the
 selected target again when writing. Permissions, safe test accounts, job payload
 validation and external service isolation remain application responsibilities.
+
+## Worker failure reporting
+
+The optional third argument of `onError(error, job, outcome)` reports the failure transition accepted by the store. Use `outcome.status` to distinguish `dead` from `retrying`. Both include the one-based `attempt`, and retries include `retryAt` in Unix milliseconds. The job is the original claim. Infrastructure errors may have no outcome. A rejected claim cannot report a successful transition. Lease recovery happens separately from handler failure reporting.

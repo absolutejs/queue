@@ -64,6 +64,11 @@ export type ClaimDueOptions = {
 	workerId: string;
 };
 
+/** A handler failure accepted by the store. Attempt numbers start at one. */
+export type JobFailureOutcome =
+	| { attempt: number; status: 'dead' }
+	| { attempt: number; status: 'retrying'; retryAt: number };
+
 export type FailOptions = {
 	dead?: boolean;
 	error: string;
@@ -161,7 +166,12 @@ export type CreateQueueWorkerOptions<Jobs extends JobMap> = {
 	requireClaimFencing?: boolean;
 	/** Refuse stores that cannot isolate workers by registered handlers. */
 	requireKindFiltering?: boolean;
-	onError?: (error: unknown, job?: Job<Jobs>) => void;
+	/** Outcome is absent for polling and infrastructure errors without a recorded transition. */
+	onError?: (
+		error: unknown,
+		job?: Job<Jobs>,
+		outcome?: JobFailureOutcome
+	) => void;
 	pollIntervalMs?: number;
 	registry: JobRegistry<Jobs>;
 	store: JobStore<Jobs>;
