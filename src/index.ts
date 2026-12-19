@@ -74,3 +74,4 @@ export { createWakeScheduler, httpWake } from './wakeScheduler';
 export { createQueueWorker } from './worker';
 
 export { NonRetryableJobError } from './errors';
+export * from './simulation';

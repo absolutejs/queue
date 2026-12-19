@@ -346,3 +346,22 @@ An empty queue passes. `queue_backlog` needs a store with `oldestDue`
 `audience: "public"` and a `title` when people wait on these jobs. A worker that
 does not run jobs in this process (`runWorker: false`) or runs them on demand
 passes `queue_worker`. Every threshold is an option.
+
+### Reviewing manual triggers
+
+Use `runSimulationDryRun(transaction, simulate)` with a transaction adapter that
+rolls back on rejection and rethrows the original error. Write only through the
+supplied transaction. Wrap sends, provider calls, billing and enqueue operations
+in the provided `effect(async () => ...)` function. During a dry run it returns
+undefined without invoking the callback. Report planned effects separately.
+The helper cannot sandbox arbitrary code, detached tasks or global connections.
+
+For live runs, create a server-side `createSimulationRunner({ store, allowed })`.
+Resolve the operator, action, target and a revision covering all inputs from
+trusted state. Call `review(binding)` after presenting a preview, then
+`live(id, freshlyResolvedBinding, execute)` only after explicit confirmation.
+Store immutable tickets and atomically claim each once, checking expiration in
+the store. Record the start before dispatch, and retain a failed or interrupted
+claim for review. A ticket expires in two minutes by default. Validate the
+selected target again when writing. Permissions, safe test accounts, job payload
+validation and external service isolation remain application responsibilities.

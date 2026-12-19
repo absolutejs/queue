@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Review manual triggers with expiring single-use confirmations, audited execution and transactional dry runs with guarded effects"
+				}
+			],
+			"date": "2026-12-19",
+			"version": "0.12.0"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The automatic loop waited for every job it had claimed before it polled again, so one slow job held its free slots empty: with a concurrency of 5, a 60 second job and four short ones meant no new job started for 60 seconds. The loop now starts the jobs it claims and keeps polling every `pollIntervalMs`, filling each slot as it frees, never past `concurrency`. `runOnce()` still waits for the jobs it claimed; `drain()` and `stop()` still wait for running jobs. A store error while completing a job started by the loop goes to `onError` with the job.",
 					"kind": "fixed",
 					"summary": "A slow job no longer holds back the jobs behind it",
