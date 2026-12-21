@@ -369,3 +369,11 @@ validation and external service isolation remain application responsibilities.
 ## Worker failure reporting
 
 The optional third argument of `onError(error, job, outcome)` reports the failure transition accepted by the store. Use `outcome.status` to distinguish `dead` from `retrying`. Both include the one-based `attempt`, and retries include `retryAt` in Unix milliseconds. The job is the original claim. Infrastructure errors may have no outcome. A rejected claim cannot report a successful transition. Lease recovery happens separately from handler failure reporting.
+
+### Compute 0.13 handlers
+
+When using a bound Compute task, keep structured results below the pool's
+maxReplyBytes (4 MiB by default). Queue's result callback runs only after
+successful delivery. An oversized result can still follow a successful
+external write. Make the task idempotent or reconcile before retrying.
+Prefer returning a small reference to stored data for large reports.

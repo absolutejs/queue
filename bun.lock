@@ -12,7 +12,7 @@
       "devDependencies": {
         "@absolutejs/absolute": "0.20.0-beta.492",
         "@absolutejs/changelog": "^0.9.1",
-        "@absolutejs/compute": "0.12.0",
+        "@absolutejs/compute": "0.13.1",
         "@absolutejs/doctor": "0.9.0",
         "@absolutejs/health": "^0.6.0",
         "@absolutejs/queue-postgres": "0.3.0",
@@ -57,7 +57,7 @@
 
     "@absolutejs/changelog": ["@absolutejs/changelog@0.9.1", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-IwTgqv/kf8jIdOQnQJaBvdo0a+fBy8jxdKf5dVXwXcEKxtIO7DH5Nssg1hR0alOBksw4vxn8WlLTa4qpvg7UaA=="],
 
-    "@absolutejs/compute": ["@absolutejs/compute@0.12.0", "", { "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"], "bin": { "absolute-compute": "dist/cli.js" } }, "sha512-PlmpuO5toB5T+yd1qTOR0HlFCYVazjrdcunDQK/Cqj1ZIhhTSD0VlpbNkqOluvdITJuA0SjJnVRmFPDC0v6rDA=="],
+    "@absolutejs/compute": ["@absolutejs/compute@0.13.1", "", { "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"], "bin": { "absolute-compute": "dist/cli.js" } }, "sha512-KHCeTnknX0aUBCSbexjHoTZck1O1rhL2Z9a+/Zwv/e5MMu8Pasug1XA4G3wkUNS4YhVyF0Chn+IjDD4xzwEDRw=="],
 
     "@absolutejs/deploy": ["@absolutejs/deploy@0.34.2", "", { "dependencies": { "google-auth-library": "10.9.0" } }, "sha512-SQOEAGDA3qwyBOPj2b1pT7ehYNYasSLa77D9Ag2huOfWx4z7Ejg94gEkSHCq/FC7YfAWm5kjxEg6ObEKSEcxGQ=="],
 
