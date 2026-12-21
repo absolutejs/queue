@@ -377,3 +377,7 @@ maxReplyBytes (4 MiB by default). Queue's result callback runs only after
 successful delivery. An oversized result can still follow a successful
 external write. Make the task idempotent or reconcile before retrying.
 Prefer returning a small reference to stored data for large reports.
+
+Use @absolutejs/queue-postgres 0.3.1 or @absolutejs/queue-redis 0.1.1
+with Queue 0.13. Wrap ioredis clients with adaptIORedis. Drain older
+producers before relying on the new atomic Redis enqueue behavior.
