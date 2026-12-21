@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Upgrade the shared tracing dependency to Telemetry 0.5 and verify the tracing integration."
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.13.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Report accepted retry schedules and terminal failures with one-based attempts in the worker error callback.",
 					"symbols": [
