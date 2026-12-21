@@ -1,0 +1,34 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Ephemeral signing key, local build only",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAHW44SJDKpfOGYzRHluLNHRE8YERDepZVfnOSnsv/v/E=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "cf5e12a5c0b508bf69f38b68d51f8511f6881ba3",
+    "tree": "d1f1e99638d691d495cf7787889e3590a0e72fa5",
+    "repository": "https://github.com/absolutejs/queue.git",
+    "scope": "Local checks and signed package. CI builds independently.",
+    "platform": "linux",
+    "architecture": "x64",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -e; umask 022; out=$(mktemp -d /tmp/abs-compute-audit-DCdvOB/queue-check-XXXXXX); git archive HEAD | tar -x -C $out; cd $out; chmod 644 package.json CHANGELOG.md README.md changelog.json; set -e; bun install --frozen-lockfile; bun run typecheck; bun run build; bun run test; if [[ queue != doctor && queue != metrics ]];then bun run check:package;fi; bun tests/doctor.mjs; bun pm pack --quiet --ignore-scripts --filename /tmp/abs-compute-audit-DCdvOB/queue.tgz; sha256sum /tmp/abs-compute-audit-DCdvOB/queue.tgz"
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T12:04:23.687Z",
+      "sourceTree": "d1f1e99638d691d495cf7787889e3590a0e72fa5",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "7e595ba229d005778bb2f1b69d6f28be0f13c8318fbb2aff73cd9355e89087c7",
+        "signature": "NewB4bCbnXk4kU/hanhQDmVCYyCLnx1sRwK/Qm9tGaxpA38QLAETQMBVIhtq39J7AkEet8dq6Fa7vWwGKKCbCA=="
+      }
+    },
+    "artifact": "queue.tgz",
+    "artifactSha256": "3416a6d569055f7f983aef449c52b01c17b3ba34e85e87f5a900a80a12f0ad12",
+    "logSha256": "4bb1eb9114c2abf098c95f5cb0dbf6e13b781c42af4d1f64783adf36c215a495"
+  },
+  "artifactSignature": "o75PEEATqaPzLDc+HEVcP+UdLFLyR1yObdC7AzSUPsogPdY9I9a+UOH6zle5R5bYVYLilI/IlA9v1V62GxDEDQ==",
+  "signatureOfCompactJson": "uY6QbU0ao7Fb0iFC5eZWFLre0RNypGFAQxRH4Vrj519ub9kcW5ppriJjdS2BEYwuYyee+zapk1zBDf2E4oGjAg=="
+}
