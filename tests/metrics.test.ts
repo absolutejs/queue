@@ -27,6 +27,7 @@ describe('worker.metrics() — 0.1.0', () => {
 			failedPollsInRow: 0,
 			lastPollAt: null,
 			lastPollError: null,
+			lastPollErrorKind: null,
 			lastTickMs: 0,
 			leaseMs: 30_000,
 			lostClaims: 0,
@@ -166,9 +167,9 @@ describe('worker.drain() — 0.1.0', () => {
 		});
 		// Start a tick — handler claims but hangs on `gate`.
 		const tickPromise = worker.runOnce();
-		// Give the claim a tick to advance.
-		await Promise.resolve();
-		await Promise.resolve();
+		// Wait for the claim to hand the job to its handler.
+		for (let turn = 0; turn < 50 && worker.metrics().active === 0; turn++)
+			await Promise.resolve();
 		worker.drain();
 		// In-flight handler is still active — drain didn't kill it.
 		expect(worker.metrics().active).toBe(1);

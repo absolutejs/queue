@@ -11,6 +11,7 @@
  * job is, whether the poll loop still finishes polls, how many runs fail.
  */
 import type { CheckResult, HealthCheckDefinition } from '@absolutejs/health';
+import { createQueueLogChecks, type QueueLogCheckOptions } from './logChecks';
 import type {
 	JobStatus,
 	OldestDueJob,
@@ -50,9 +51,29 @@ export type QueueHealthOptions = {
 	failedPollsToFail?: number;
 	/** After start, how long a check that cannot know yet passes. Default 1 min. */
 	graceMs?: number;
+	/** The checks over what the worker, plugin and wake scheduler record
+	 *  (`queue_store`, `queue_wakes`). */
+	log?: QueueLogCheckOptions;
 	/** For tests. */
 	now?: () => number;
 };
+
+const KIND_WORDS: Record<string, string> = {
+	busy: 'the store is out of capacity',
+	conflict: 'writes keep colliding',
+	credentials: 'the store refuses the app’s credentials',
+	down: 'the store can’t be reached',
+	full: 'the store is out of space',
+	invalid: 'the store returned data Queue can’t use',
+	permission: 'the store refuses the app’s role',
+	readonly: 'the store only accepts reads',
+	schema: 'the store’s tables are missing or out of date',
+	timeout: 'the store doesn’t answer in time'
+};
+/* The error's text can carry a host, a user or (from an ORM) a job's values:
+ * messages say only what kind of failure it was. */
+const pollReason = (kind: string | null | undefined) =>
+	(kind && KIND_WORDS[kind]) ?? 'an unexpected error';
 
 const SOURCE = '@absolutejs/queue';
 const MINUTE = 60_000;
@@ -113,6 +134,7 @@ export const createQueueHealthChecks = (
 				const observed = {
 					active: metrics.active,
 					failedPollsInRow: metrics.failedPollsInRow,
+					lastPollErrorKind: metrics.lastPollErrorKind ?? null,
 					lastPollAt: metrics.lastPollAt,
 					mode,
 					oldestPollMs: metrics.oldestPollMs
@@ -146,7 +168,7 @@ export const createQueueHealthChecks = (
 					});
 				if (metrics.failedPollsInRow >= failedPollsToFail)
 					return grace({
-						message: `${metrics.failedPollsInRow} polls failed in a row: ${metrics.lastPollError ?? 'unknown error'}`,
+						message: `${metrics.failedPollsInRow} polls failed in a row: ${pollReason(metrics.lastPollErrorKind)}`,
 						observed,
 						status: 'fail'
 					});
@@ -170,7 +192,7 @@ export const createQueueHealthChecks = (
 					});
 				if (metrics.failedPollsInRow > 0)
 					return {
-						message: `the last poll failed: ${metrics.lastPollError ?? 'unknown error'}`,
+						message: `the last poll failed: ${pollReason(metrics.lastPollErrorKind)}`,
 						observed,
 						status: 'warn'
 					};
@@ -375,5 +397,17 @@ export const createQueueHealthChecks = (
 		});
 	}
 
+	checks.push(
+		...createQueueLogChecks({
+			...options.log,
+			grace,
+			group: options.group,
+			now
+		})
+	);
+
 	return checks;
 };
+
+export * from './healthLog';
+export type { QueueLogCheckName, QueueLogCheckOptions } from './logChecks';

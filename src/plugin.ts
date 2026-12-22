@@ -10,6 +10,7 @@ import type {
 	QueueWorkerDiagnostics,
 	QueueWorkerMetrics
 } from './types';
+import { watchQueueCalls } from './healthLog';
 
 export type QueueEnqueueOptions = {
 	idempotencyKey?: string;
@@ -42,8 +43,10 @@ export const queue = <Jobs extends JobMap>({
 	concurrency,
 	registry,
 	runWorker = DEFAULT_RUN_WORKER,
-	store
+	store: givenStore
 }: QueuePluginOptions<Jobs>) => {
+	// Enqueues are recorded for `queue_store` too.
+	const store = watchQueueCalls('store', givenStore);
 	const worker = createQueueWorker({ backoff, concurrency, registry, store });
 
 	const decorator: QueueDecorator<Jobs> = {

@@ -625,7 +625,10 @@ describe('httpWake', () => {
 			url: 'https://tenant.example/wake'
 		});
 		expect(calls).toEqual([
-			{ init: { method: 'POST' }, url: 'https://tenant.example/wake' }
+			{
+				init: { method: 'POST', signal: expect.any(AbortSignal) },
+				url: 'https://tenant.example/wake'
+			}
 		]);
 	});
 

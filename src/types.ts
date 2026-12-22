@@ -256,6 +256,10 @@ export type QueueWorkerMetrics = {
 	failedPollsInRow: number;
 	/** Why the last failed poll failed, or `null`. Added in 0.11.0. */
 	lastPollError: string | null;
+	/** What kind of failure the last failed poll was (`down`, `credentials`,
+	 *  `schema`...), or `null`. Health messages use this, never the error's
+	 *  text, which can carry a host or a job's values. Added in 0.14.0. */
+	lastPollErrorKind?: string | null;
 	/** Claims that were no longer this worker's when it finished: the job may have run twice. Added in 0.11.0. */
 	lostClaims: number;
 	/** How long the longest-running handler has run, in ms. Added in 0.11.0. */

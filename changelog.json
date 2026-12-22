@@ -5,6 +5,37 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "httpWake gives up after 10 s (timeoutMs option) instead of holding every later tick, and its error no longer includes the wake URL, which can carry a token",
+					"symbols": [
+						"httpWake"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Queue health log in @absolutejs/queue/health: the worker and plugin record every store call and the wake scheduler every wake, classified by kind (SQLSTATE, Redis, HTTP status, a queueFailure hint read through causes); new checks queue_store and queue_wakes",
+					"symbols": [
+						"createQueueHealthChecks",
+						"QueueHealthOptions",
+						"createQueueWorker",
+						"queue"
+					]
+				},
+				{
+					"kind": "security",
+					"summary": "queue_worker messages no longer include a failed poll's error text, which can carry a database host or (from an ORM) a job's values; they say only what kind of failure it was. worker.metrics() adds lastPollErrorKind",
+					"symbols": [
+						"createQueueHealthChecks",
+						"QueueWorkerMetrics"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.14.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Verify bound job handlers with Compute 0.13 and document oversized result recovery."
 				}
