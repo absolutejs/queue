@@ -183,8 +183,8 @@ const wakeScheduler = createWakeScheduler({
 		},
 		{ cron: '0 8 * * 1', id: 'globex-report', tenant: 'globex' }
 	],
-	// The wake is the single seam. httpWake() POSTs entry.url and treats
-	// non-2xx as an error...
+	// The wake is the single seam. httpWake() POSTs entry.url, treats
+	// non-2xx as an error and gives up after 10 s (`httpWake(fetch, { timeoutMs })`)...
 	wake: httpWake(),
 	onError: (error, entry) => console.error(entry?.id, error)
 });
@@ -334,18 +334,33 @@ app.use(healthPlugin(createHealthChecker({ checks })));
 
 With the `queue` plugin, pass the decorator: `createQueueHealthChecks({ worker: queue, store: queue.store })`.
 
-| Check            | Fails when                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| `queue_backlog`  | the oldest due job has waited 30 minutes (warns at 5)                                            |
-| `queue_worker`   | the poll loop stopped, a store call hung, or 3 polls failed in a row                             |
-| `queue_lease`    | a job ran past its lease and may run twice (warns at 80%)                                        |
-| `queue_failures` | half the runs in 5 minutes failed; warns at 10%, and on dead letters, lost claims or reaped jobs |
+| Check            | Fails when                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `queue_backlog`  | the oldest due job has waited 30 minutes (warns at 5)                                             |
+| `queue_worker`   | the poll loop stopped, a store call hung, or 3 polls failed in a row                              |
+| `queue_lease`    | a job ran past its lease and may run twice (warns at 80%)                                         |
+| `queue_failures` | half the runs in 5 minutes failed; warns at 10%, and on dead letters, lost claims or reaped jobs  |
+| `queue_store`    | the job store refuses the app's credentials or has no tables (at once), or fails 3 times in a row |
+| `queue_wakes`    | a wake fails or times out 3 times in a row                                                        |
 
 An empty queue passes. `queue_backlog` needs a store with `oldestDue`
 (the in-memory store has it). It is seen by the team by default; pass
 `audience: "public"` and a `title` when people wait on these jobs. A worker that
 does not run jobs in this process (`runWorker: false`) or runs them on demand
 passes `queue_worker`. Every threshold is an option.
+
+The worker and the plugin record every store call (enqueue, claim, complete,
+fail, reap and the health reads), and the wake scheduler records every wake.
+`queue_store` and `queue_wakes` judge each part by itself. Refused credentials
+or missing tables fail at once. Anything else fails after three in a row, or
+when half of at least five calls in the last 15 minutes failed. Change this with
+`log: { windowMs, failAfter, exclude }`. A store adapter that knows what kind of
+failure an error is sets `queueFailure: "invalid"` (or another kind) on it.
+
+Health messages say only what kind of failure it was, such as "the store can't
+be reached". They never include the error's text, which can carry a database
+host or (from an ORM) a job's values. `worker.metrics().lastPollErrorKind`
+holds the kind.
 
 ### Reviewing manual triggers
 

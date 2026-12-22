@@ -110,7 +110,9 @@ describe('queue_worker', () => {
 			status: 'fail'
 		});
 		expect((await run(checks, 'queue_worker')).message).toEndWith(
-			'polls failed in a row: connection refused'
+			// The error's text can carry a host or a job's values: only
+			// its kind is shown.
+			'polls failed in a row: the store can’t be reached'
 		);
 		broken = false;
 		await Bun.sleep(20);
@@ -276,7 +278,9 @@ describe('queue_lease and queue_failures', () => {
 			'queue_worker',
 			'queue_lease',
 			'queue_backlog',
-			'queue_failures'
+			'queue_failures',
+			'queue_store',
+			'queue_wakes'
 		]);
 		expect(
 			listed.every((check) => check.source === '@absolutejs/queue')

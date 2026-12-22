@@ -8,6 +8,7 @@ import type {
 	WakeScheduler,
 	WakeSchedulerMetrics
 } from './types';
+import { recordQueueFailure, recordQueueSuccess } from './healthLog';
 
 // @absolutejs/telemetry doesn't mint abs.wake.id yet — keep the literal
 // here, following the abs.* semantic-convention naming.
@@ -226,8 +227,10 @@ export const createWakeScheduler = ({
 		counters.firings += 1;
 		try {
 			await wake(entry);
+			recordQueueSuccess('wakes', entry.id);
 			span.setStatus({ code: 1 /* OK */ });
 		} catch (error) {
+			recordQueueFailure('wakes', entry.id, error);
 			errors += 1;
 			counters.errors += 1;
 			const message =
@@ -378,15 +381,24 @@ export const createWakeScheduler = ({
  * Added in 0.4.0.
  */
 export const httpWake =
-	(fetchImpl: typeof fetch = fetch) =>
+	(fetchImpl: typeof fetch = fetch, { timeoutMs = 10_000 } = {}) =>
 	async (entry: WakeEntry) => {
 		if (!entry.url)
 			throw new Error(
 				`Wake entry "${entry.id}" has no "url" — httpWake needs one to POST to`
 			);
-		const response = await fetchImpl(entry.url, { method: 'POST' });
+		// A POST that never answers would hold every later tick (they skip
+		// while one is in flight). The URL stays out of the error: it can
+		// carry a token.
+		const response = await fetchImpl(entry.url, {
+			method: 'POST',
+			signal: AbortSignal.timeout(timeoutMs)
+		});
 		if (!response.ok)
-			throw new Error(
-				`Wake POST to ${entry.url} for "${entry.id}" failed: HTTP ${response.status}`
+			throw Object.assign(
+				new Error(
+					`Wake POST for "${entry.id}" failed: HTTP ${response.status}`
+				),
+				{ status: response.status }
 			);
 	};

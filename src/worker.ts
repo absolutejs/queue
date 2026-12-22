@@ -21,6 +21,11 @@ import {
 	QueuePayloadValidationError,
 	type JobValidators
 } from './validation';
+import {
+	queueFailureKind,
+	watchQueueCalls,
+	type QueueFailureKind
+} from './healthLog';
 
 export const createQueueWorker = <Jobs extends JobMap>({
 	backoff = exponentialBackoff(),
@@ -32,10 +37,13 @@ export const createQueueWorker = <Jobs extends JobMap>({
 	registry,
 	requireClaimFencing = false,
 	requireKindFiltering = false,
-	store,
+	store: givenStore,
 	tracerProvider,
 	workerId = crypto.randomUUID()
 }: CreateQueueWorkerOptions<Jobs>): QueueWorker => {
+	// Every store call is recorded for `queue_store` (wrapping twice records
+	// once, so a store the plugin already watches isn't counted twice).
+	const store = watchQueueCalls('store', givenStore);
 	const fenced = Boolean(store.completeClaim && store.failClaim);
 	if (requireClaimFencing && !fenced)
 		throw new Error(
@@ -76,6 +84,7 @@ export const createQueueWorker = <Jobs extends JobMap>({
 	let lastPollAt: number | null = null;
 	let failedPollsInRow = 0;
 	let lastPollError: string | null = null;
+	let lastPollErrorKind: QueueFailureKind | null = null;
 	const attempts = new Set<{ start: number }>();
 	const reads = new Set<{ start: number }>();
 	// Concurrent store reads can finish in a different order than they started.
@@ -333,6 +342,7 @@ export const createQueueWorker = <Jobs extends JobMap>({
 			failedPollsInRow++;
 			lastPollError =
 				error instanceof Error ? error.message : String(error);
+			lastPollErrorKind = queueFailureKind(error);
 			throw error;
 		} finally {
 			reads.delete(read);
@@ -365,6 +375,7 @@ export const createQueueWorker = <Jobs extends JobMap>({
 		failedPollsInRow,
 		lastPollAt,
 		lastPollError,
+		lastPollErrorKind,
 		lastTickMs,
 		leaseMs,
 		lostClaims,
