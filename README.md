@@ -112,45 +112,93 @@ references opaque. Grant and claim identifiers are references, never secrets.
   after shutdownMs if the worker cannot drain. Inspect the durable journal
   even after a clean shutdown.
 
-### Agency jobs in 0.16.1
+### Approved provider requests in 0.16.2
 
-Use Agency 0.9.1 or newer with durable journal storage and protected
-results. Run agencyResultsSql after the Agency migrations and supply
-createPostgresAgencyResults with your authenticated encryption codec.
-Use an isolated queue journal or dedicated kinds for each actor and
-configuration. Enqueue only verified tenant requests with stable keys.
-The configuration identifies the immutable route, provider account and
-request mapping. Changing it must never redirect existing work.
+Use Agency 0.9.2 with durable journal and result storage. Install
+agencyResultsSql after the Agency migrations and use createPostgresAgencyResults.
+Run protectedJobMigration, approvedRequestMigration and jobReceiverMigration
+on the primary. Use a transaction runner that rolls back on every error and
+whose query(sql, args) returns rows. Each request storage commit must atomically
+compare the original record, check the deadline and reserve any new approval ID.
 
 ```ts
-const store = createAgencyJobStore({
-  tenant, jobs, journal, agency, actor, executor: 'support',
-  effects: ['write'], configuration: 'support-github-v1', durable: true,
-  authorize, verifyReview, lookup: github.lookup
+import { createAgencyWebCryptoCodec } from '@absolutejs/agency'
+import {
+  createGitHubIssueReceiver, type GitHubIssueOperation
+} from '@absolutejs/git/github-app'
+import {
+  createApprovedJobQueue, createPostgresApprovedRequestStorage,
+  createPostgresJobReceiver
+} from '@absolutejs/queue'
+
+const storage = createPostgresApprovedRequestStorage({ transaction })
+const references = createPostgresJobReceiver({ tenant, transaction })
+const codec = createAgencyWebCryptoCodec({ activeKeyId, keys })
+const issues = createApprovedJobQueue<GitHubIssueOperation>({
+  tenant, actor, configuration, executor, effects, agency, journal,
+  durable: true, storage, codec, authorize, verifyReview, permit,
+  receiver: request => createGitHubIssueReceiver({ request, lease, references })
 })
-const registry = createJobRegistry(jobs).on('issue', async (payload, ctx) => {
-  const operation = jobReceiverOperation(ctx.operation!)
-  await approvedRequests.bindOnce(operation, payload)
-  await github.submit(operation, ctx.signal)
-})
-const worker = createQueueWorker({ store, registry })
+const id = await issues.enqueue(businessKey, approvedIssue, { id: approvalId, expiresAt })
+const worker = issues.worker({ shutdownMs: 5000 })
+worker.start()
 ```
 
-The host verifies tenant membership and live permissions through authorize
-and stopped-worker proof through verifyReview. The Agency client must belong
-to that tenant. Grant the worker scoped inspection access and set the
-Agency lease TTL to cover execution and independent receipt lookups.
-Renewal never extends the original authority. The action name is queue.<kind>
-and its business key is queue:<job ID>. The host may approve it through
-Agency. Do not run this handler outside the protected worker.
+Use Git 0.32.2 or newer. The host supplies identity, a durable Agency client
+for that tenant, a scoped installation lease per HTTP call and an immutable
+configuration identifying the provider account and route. Set the Agency
+lease TTL to cover execution and receipt lookup. Keep authorization current
+throughout. authorize covers Queue operations and verifyReview checks
+independent evidence, operator authority and that old workers stopped.
 
-For GitHub use createGitHubIssueReceiver from @absolutejs/git/github-app
-0.32.1 with immutable request(operation) from approvedRequests, fresh
-repository-scoped installation leases and the PostgreSQL references below.
-The request store must compare the exact approved input on every binding.
-Only the opaque operation marker is appended to the public body. A lost
-response requires a reviewed numeric issue ID and number via remember,
-followed by independent verification. Never treat a missing issue as no effect.
+permit must independently approve the exact tenant, authority, reference,
+digest, ticket and expiry. It receives the complete request for approve.
+Check the verified actor, approved provider account, exact destination,
+content and host policy. This callback can run repeatedly. Authorize prepare,
+dispatch, reconcile, inspect, rotate, revoke and close separately. Never
+consume a write approval for a read. Only use trusted receivers that call
+request(operation, 'dispatch') once immediately before a write, compare
+against the prepared input, honor cancellation and never retry a write.
+Post-dispatch revocation cannot recall an external request already sent.
+
+The stable business key is hashed. Use high-entropy non-secret keys. Only
+an opaque reference and request digest enter the queued payload. Approval
+IDs and audit fields are non-secret references. Never log provider content.
+An interrupted enqueue can be resumed with the identical key, request and
+unexpired approval. Reuse of an approval for another request is rejected.
+
+Use issues.inspect(businessKey) to obtain the request revision. Supply
+{expected, actor, reason, evidence} to rotate, revoke or close with that key.
+Rotate under a key ring containing both old and new keys. The replacement
+ciphertext is opened and checked before its revision-checked write. Keep
+previous keys until all live records and required backups are accounted for.
+A managed codec can implement seal(context, value) and open(context, sealed)
+with authenticated context and independent key management.
+
+Revocation or expiry blocks dispatch. Review an ambiguous outcome under
+separate read permission. For a lost GitHub POST, independently identify
+the exact issue and save the verified ID:number using references.remember
+and the operation from inspect. Never infer no effect from a missing issue.
+Use issues.review with the job revision from inspectJob(id). A verified
+no-effect decision cancels the job unless the review also carries a fresh
+replacement approval {id, expiresAt} for the identical input. Agency
+requires renewed approval after an uncertain started action. Preserve the
+original decision when resuming a partially committed review.
+
+After verified completion, cancellation before dispatch or reviewed no
+effect, close removes the primary ciphertext and keeps replay and audit
+records. Backups and database retention remain host-managed. Use Doctor
+0.93 with a fresh issues.recoveryReport(id). Reviewed erasure is historical.
+Leave existing in-flight jobs under their original authority. Drain and
+review old queues before cutover. Never start another delivery to migrate
+a past or ambiguous attempt.
+
+### Custom Agency handlers
+
+Use createAgencyJobStore with your own jobs and registry for handlers that
+do not need managed provider request storage. Use dedicated kinds or journals
+per actor and configuration. Supply authorize, verifyReview and independent
+lookup. The action name is queue.<kind>. Its business key is queue:<job ID>.
 
 For an effect entirely inside PostgreSQL, run jobReceiverMigration and
 createPostgresJobReceiver({tenant, transaction}) on the primary database.

@@ -80,3 +80,6 @@ export * from './simulation';
 export * from './managedScheduler';
 export { createSchedulePolicy, type ScheduleAgency } from './scheduleAgency';
 export * from './scheduleHost';
+
+export * from './approved';
+export * from './requestStorage';

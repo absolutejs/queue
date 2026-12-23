@@ -222,6 +222,40 @@ const provider: DiagnosticsProvider = {
 					source.from === queuePackage &&
 					sameQueue(source.importFile ?? file)
 				) {
+					if (source.name === 'createApprovedJobQueue') {
+						const required = [
+							'tenant',
+							'actor',
+							'configuration',
+							'executor',
+							'effects',
+							'agency',
+							'journal',
+							'storage',
+							'codec',
+							'permit',
+							'authorize',
+							'verifyReview',
+							'receiver',
+							'durable'
+						];
+						const missing = required.filter((k) =>
+							[absent, null, false].includes(
+								source.literal(k) as typeof absent
+							)
+						);
+						checks.push({
+							id: id + '.requests',
+							label: label + ' approved requests',
+							status: missing.length ? 'fail' : 'skip',
+							detail: missing.length
+								? 'Missing approved request wiring for ' +
+									missing.join(', ') +
+									'.'
+								: 'Verify the request codec, access policy, and receiver against the primary store.'
+						});
+						return checks.length < 96;
+					}
 					if (
 						[
 							'createProtectedJobStore',

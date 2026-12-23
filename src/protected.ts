@@ -108,6 +108,10 @@ type Permission =
 export type ProtectedJobOptions<D extends JobDefinition> = {
 	tenant: string;
 	jobs: D;
+	afterNoEffect?: (
+		review: JobReview,
+		binding: JobBinding
+	) => Promise<'retry' | 'cancel'>;
 	authority?: string;
 	journal: JobJournal;
 	synthetic?: true;
@@ -196,7 +200,7 @@ function binding(r: Row): JobBinding {
 function inspect({ payload, ...rest }: Row): JobInspection {
 	return clone(rest);
 }
-function operationId(tenant: string, key: string): JobId {
+export function operationId(tenant: string, key: string): JobId {
 	const h = hash(JSON.stringify(['queue-v1', tenant, key]));
 	return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
@@ -627,7 +631,11 @@ export function createProtectedJobStore<const D extends JobDefinition>(
 				r.receipt = result.evidence;
 			} else {
 				check(result.status === 'no-effect');
-				r.phase = 'pending';
+				const next = options.afterNoEffect
+					? await options.afterNoEffect(clone(a), binding(r))
+					: 'retry';
+				check(next === 'cancel' || next === 'retry');
+				r.phase = next === 'retry' ? 'pending' : 'canceled';
 				delete r.token;
 				delete r.grantId;
 				delete r.grantExpiry;

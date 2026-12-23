@@ -110,6 +110,28 @@ export function jobReceiverOperation(b: JobBinding) {
 		b.grantId
 	]);
 }
+export function jobAuthority({
+	tenant,
+	configuration,
+	executor,
+	actor,
+	effects
+}: Pick<
+	Config<JobDefinition>,
+	'tenant' | 'configuration' | 'executor' | 'actor' | 'effects'
+>) {
+	return hash([
+		tenant,
+		configuration,
+		executor,
+		actor.userId,
+		actor.agentId,
+		actor.organizationId,
+		actor.delegationId,
+		actor.scopes,
+		effects
+	]);
+}
 export function createAgencyJobStore<const D extends JobDefinition>(
 	o: Config<D>
 ) {
@@ -152,17 +174,13 @@ export function createAgencyJobStore<const D extends JobDefinition>(
 				agency.inspectAttempt
 			].every((f) => typeof f === 'function')
 	);
-	const authority = hash([
+	const authority = jobAuthority({
 		tenant,
 		configuration,
 		executor,
-		actor.userId,
-		actor.agentId,
-		actor.organizationId,
-		actor.delegationId,
-		actor.scopes,
+		actor,
 		effects
-	]);
+	});
 	const action = (b: JobBinding) => ({
 		actor,
 		action: 'queue.' + b.kind,

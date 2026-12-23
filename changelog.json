@@ -6,6 +6,28 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Protect exact requests before enqueue and fence dispatch, rotation, recovery and reviewed erasure.",
+					"symbols": [
+						"ApprovedRequestStorage",
+						"approvedRequestMigration",
+						"createPostgresApprovedRequestStorage",
+						"createApprovedJobQueue",
+						"jobAuthority",
+						"operationId",
+						"ProtectedJobOptions",
+						"createProtectedJobStore",
+						"createAgencyJobStore",
+						"manifest"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.16.2"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Supervise protected jobs with live Agency leases, independent provider receipts and transactional PostgreSQL effects.",
 					"symbols": [
 						"createAgencyJobStore",

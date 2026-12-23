@@ -30,7 +30,7 @@ export const manifest = defineManifest<
 		accent: '#8b5cf6',
 		category: 'infrastructure',
 		description:
-			'Use createAgencyJobStore with Agency 0.9.1 for supervised execution and jobReceiverOperation for exact lookup. Other protected jobs use createProtectedJobStore with a tenant, durable journal, live grants, receipt lookup and reviewed recovery. Only explicitly retry-safe workers may use legacy stores.',
+			'Use createApprovedJobQueue and createPostgresApprovedRequestStorage to protect provider requests before enqueue. Use createAgencyJobStore with Agency 0.9.1 for supervised execution and jobReceiverOperation for exact lookup. Other protected jobs use createProtectedJobStore with a tenant, durable journal, live grants, receipt lookup and reviewed recovery. Only explicitly retry-safe workers may use legacy stores.',
 		docsUrl: 'https://github.com/absolutejs/queue',
 		name: '@absolutejs/queue',
 		tagline:
