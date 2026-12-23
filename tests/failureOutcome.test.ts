@@ -19,6 +19,7 @@ test('reports the accepted retry time and final one-based attempt', async () => 
 	});
 	const seen: (JobFailureOutcome | undefined)[] = [];
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		store,
 		backoff: () => 0,
 		registry: createJobRegistry(jobs).on('task', async () => {
@@ -50,6 +51,7 @@ test('permanent and single-attempt failures report dead immediately', async () =
 		});
 		const seen: (JobFailureOutcome | undefined)[] = [];
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			store,
 			registry: createJobRegistry(jobs).on('task', async () => {
 				throw permanent
@@ -67,6 +69,7 @@ test('a rejected fence cannot announce a terminal transition', async () => {
 	await store.enqueue({ kind: 'task', payload: {}, maxAttempts: 1 });
 	const seen: (JobFailureOutcome | undefined)[] = [];
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		store: { ...store, failClaim: async () => false },
 		registry: createJobRegistry(jobs).on('task', async () => {
 			throw Error('lost lease');

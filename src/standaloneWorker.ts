@@ -23,7 +23,10 @@ export const runQueueWorker = <Jobs extends JobMap>({
 	const runtime = (globalThis as { process?: ProcessLike }).process;
 	if (runtime) {
 		const shutdown = () => {
-			void worker.stop().finally(() => runtime.exit(0));
+			void worker.stop().then(
+				() => runtime.exit(0),
+				() => runtime.exit(1)
+			);
 		};
 		for (const signal of signals) runtime.on(signal, shutdown);
 	}

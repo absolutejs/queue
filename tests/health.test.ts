@@ -93,6 +93,7 @@ describe('queue_worker', () => {
 			}
 		};
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			pollIntervalMs: 5,
 			registry: createJobRegistry(jobs),
 			store: flaky
@@ -131,6 +132,7 @@ describe('queue_worker', () => {
 			reapStuck: () => new Promise<number>(() => {})
 		};
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			pollIntervalMs: 5,
 			registry: createJobRegistry(jobs),
 			store: hung
@@ -151,6 +153,7 @@ describe('queue_worker', () => {
 
 	it('a loop that stopped polling with nothing running fails', async () => {
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			pollIntervalMs: 5,
 			registry: createJobRegistry(jobs),
 			store: createInMemoryJobStore(jobs)
@@ -175,6 +178,7 @@ describe('queue_worker', () => {
 
 	it('a worker in manual mode or disabled passes', async () => {
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			registry: createJobRegistry(jobs),
 			store: createInMemoryJobStore(jobs)
 		});
@@ -189,7 +193,12 @@ describe('queue_lease and queue_failures', () => {
 	it('a job past its lease fails the lease check', async () => {
 		const store = createInMemoryJobStore(jobs);
 		const registry = createJobRegistry(jobs);
-		const worker = createQueueWorker({ leaseMs: 40, registry, store });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			leaseMs: 40,
+			registry,
+			store
+		});
 		// Exercise the exact warning and expiry boundaries without relying on timer jitter.
 		let oldestActiveMs = 31;
 		const checks = createQueueHealthChecks({
@@ -219,6 +228,7 @@ describe('queue_lease and queue_failures', () => {
 			if (failing) throw new Error('smtp down');
 		});
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			concurrency: 20,
 			registry,
 			store,
@@ -267,6 +277,7 @@ describe('queue_lease and queue_failures', () => {
 	it('every check is described and runs under @absolutejs/health', async () => {
 		const store = createInMemoryJobStore(jobs);
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			registry: createJobRegistry(jobs),
 			store
 		});

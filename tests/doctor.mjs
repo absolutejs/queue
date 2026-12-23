@@ -94,18 +94,24 @@ try {
 		"import {createManagedScheduler} from '@absolutejs/queue'; createManagedScheduler({tenant:'t'})"
 	);
 	check(report(['--queue'], 1), 'schedule', 'fail', /Provide tenant/);
+	app('jobs({store:memory(def),registry})');
+	check(report(['--queue'], 1), 'safety', 'fail', /retrySafe/);
+	app(
+		"import {createProtectedJobStore} from '@absolutejs/queue';createProtectedJobStore({tenant:'t'})"
+	);
+	check(report(['--queue'], 1), 'protection', 'fail', /journal/);
 	app('// jobs({ concurrency: -1 })\nfunction other(jobs){jobs({})}');
 	assert(
 		report().some((c) => c.status === 'skip' && c.label === 'Queue wiring')
 	);
 	app(
-		'const store=memory(def);const concurrency=4; const opts={concurrency,registry,store} as const; jobs(opts)'
+		'const store=memory(def);const concurrency=4; const opts={retrySafe:"read-only",concurrency,registry,store} as const; jobs(opts)'
 	);
 	const local = report();
 	check(local, 'store', 'ok', /memory/);
 	check(local, 'worker', 'ok', /enabled/);
 	check(local, 'concurrency', 'ok', /4/);
-	app('jobs({store:memory(def),runWorker:false})');
+	app('jobs({retrySafe:"read-only",store:memory(def),runWorker:false})');
 	check(report(), 'worker', 'warn', /cannot drain/);
 	for (const [from, factory] of [
 		['@absolutejs/queue-postgres/postgres', 'createPostgresJobStore'],
@@ -117,7 +123,7 @@ try {
 				factory +
 				" as make} from '" +
 				from +
-				"'; const store=make(secret);jobs({registry,store,runWorker:false})"
+				"'; const store=make(secret);jobs({retrySafe:'read-only',registry,store,runWorker:false})"
 		);
 		const detailed = report();
 		check(detailed, 'store', 'ok', /Connectivity unverified/);
@@ -132,7 +138,7 @@ try {
 	);
 	write(
 		'options.ts',
-		"import {store} from './db/store.js';export default {store,concurrency:7,runWorker:false} as const;"
+		"import {store} from './db/store.js';export default {retrySafe:'read-only',store,concurrency:7,runWorker:false} as const;"
 	);
 	write(
 		'app.ts',
@@ -150,7 +156,7 @@ try {
 	);
 	write(
 		'options.ts',
-		"import {store} from '~/store';export default {store,concurrency:9,runWorker:false};"
+		"import {store} from '~/store';export default {retrySafe:'read-only',store,concurrency:9,runWorker:false};"
 	);
 	write(
 		'app.ts',
@@ -198,12 +204,12 @@ try {
 	check(linked, 'concurrency', 'ok', /7/);
 	write(
 		'options.ts',
-		"import {store} from './db/store';export default {store,concurrency:0};"
+		"import {store} from './db/store';export default {retrySafe:'read-only',store,concurrency:0};"
 	);
 	check(report(undefined, 1), 'concurrency', 'fail');
 	write(
 		'options.ts',
-		"import {store} from './db/store';export default {store};"
+		"import {store} from './db/store';export default {retrySafe:'read-only',store};"
 	);
 	const adapter = join(root, 'node_modules/@absolutejs/queue-redis');
 	const nested = join(root, 'db/node_modules/@absolutejs');
@@ -225,9 +231,11 @@ try {
 	renameSync(file + '.held', file);
 	app('jobs({registry})');
 	check(report(undefined, 1), 'store', 'fail', /Supply/);
-	app('jobs({store:memory(def),concurrency:0})');
+	app('jobs({retrySafe:"read-only",store:memory(def),concurrency:0})');
 	check(report(undefined, 1), 'concurrency', 'fail');
-	app('jobs({registry,store:memory(def),concurrency:1000})');
+	app(
+		'jobs({retrySafe:"read-only",registry,store:memory(def),concurrency:1000})'
+	);
 	check(report(), 'concurrency', 'ok');
 	if (!framework) check(report([]), 'concurrency', 'ok');
 	write('invalid.ts', imports + 'jobs({');
@@ -257,12 +265,12 @@ try {
 		)
 	);
 	app(
-		"import * as q from '@absolutejs/queue'; q.runQueueWorker({store:memory(def),concurrency:1001})"
+		"import * as q from '@absolutejs/queue'; q.runQueueWorker({retrySafe:'read-only',store:memory(def),concurrency:1001})"
 	);
 	check(report(undefined, 1), 'concurrency', 'fail');
 	check(report(undefined, 1), 'worker', 'ok', /Standalone/);
 	report(['--compute']);
-	app('jobs({registry,store:memory(def)})');
+	app('jobs({retrySafe:"read-only",registry,store:memory(def)})');
 	run(root, ['run', 'absolute-compute', 'init', 'sum']);
 	write('sum.ts', readFileSync(join(root, 'sum.ts'), 'utf8') + '// drift\n');
 	report(['--compute'], 1);

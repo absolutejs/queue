@@ -6,6 +6,7 @@
       "name": "@absolutejs/queue",
       "dependencies": {
         "@absolutejs/manifest": "^0.10.0",
+        "@absolutejs/reliability": "0.2.3",
         "@absolutejs/telemetry": "^0.5.0",
         "typebox": "^1.4.8",
       },
@@ -16,8 +17,8 @@
         "@absolutejs/compute": "0.13.1",
         "@absolutejs/doctor": "0.9.0",
         "@absolutejs/health": "^0.6.0",
-        "@absolutejs/queue-postgres": "0.3.3",
-        "@absolutejs/queue-redis": "0.2.1",
+        "@absolutejs/queue-postgres": "0.3.4",
+        "@absolutejs/queue-redis": "0.2.2",
         "@types/bun": "1.2.9",
         "elysia": "2.0.0-rc.0",
         "exact-mirror": "1.2.4",
@@ -84,9 +85,11 @@
 
     "@absolutejs/queue": ["@absolutejs/queue@0.10.4", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/telemetry": "^0.4.0", "typebox": "^1.4.8" }, "peerDependencies": { "elysia": "^2.0.0-rc.0" } }, "sha512-HwHTAwGcHVh0mJ1ic033xY0VCD5dt43fVbai40eNA1+bFP1/y+h6QO/y4sikcjiUS4ndMlce/rJa//XxdH2gDA=="],
 
-    "@absolutejs/queue-postgres": ["@absolutejs/queue-postgres@0.3.3", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/queue": ">=0.13.0 <0.16.0", "@neondatabase/serverless": ">=1.1.0 <2", "drizzle-orm": ">=1.0.0-rc.6 <2", "postgres": ">=3.4.9 <4" }, "optionalPeers": ["@neondatabase/serverless", "postgres"] }, "sha512-MZQhn8h8rtN14UbM7HZJpBmKzj6DPYCDSaXxXsrN7mpptks3tYjxgZpfujDlvlOiU64oxcl8++KyCpYSDVR7Kw=="],
+    "@absolutejs/queue-postgres": ["@absolutejs/queue-postgres@0.3.4", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/queue": ">=0.13.0 <0.17.0", "@neondatabase/serverless": ">=1.1.0 <2", "drizzle-orm": ">=1.0.0-rc.6 <2", "postgres": ">=3.4.9 <4" }, "optionalPeers": ["@neondatabase/serverless", "postgres"] }, "sha512-PYcJ8Sd48FMb5am4akPbBteq8qeyGaZcK8OBa7CZzsA7whi8zQy5NOhJVMwod/BC7bwt3eR6RLcOo0OxKx2RgA=="],
 
-    "@absolutejs/queue-redis": ["@absolutejs/queue-redis@0.2.1", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/queue": ">=0.11.0 <0.16.0" } }, "sha512-Udsdx+zSwahiw7feGO2T1LWrWhQbnUipLv+RopAtyNHlltTfNl8jKnVLpZd5TQEdlP+Qdj2DHURL4mY2sDv32g=="],
+    "@absolutejs/queue-redis": ["@absolutejs/queue-redis@0.2.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/queue": ">=0.11.0 <0.17.0" } }, "sha512-49hZLsQKAhR+vvTot5Ua2bZ0K58qKDJXm6Btbii5pLRPjRxpsi7DohXV830uR8sxezkgEwr6dWjlLRcMOmWSMA=="],
+
+    "@absolutejs/reliability": ["@absolutejs/reliability@0.2.3", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-jecp94uioEo16vKC90R0ibYujrWXVSOcy/6MqqVfPE1GhTie2WGUULYHyHqpblI+MlaxhoE+X4UtPVQsWL4wQA=="],
 
     "@absolutejs/sync": ["@absolutejs/sync@3.4.6", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/telemetry": ">=0.2.0 <0.4.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/isolated-jsc": ">=0.12.2 <1.0.0", "@angular/core": ">=21.2.18 <22", "@elysia/cron": "^2.0.0-rc.0", "@modelcontextprotocol/sdk": ">=1.29.0 <2", "@tanstack/db": ">=0.6.16 <0.7", "drizzle-orm": ">=1.0.0-rc.4 <2", "elysia": "^2.0.0-rc.0", "react": ">=19.2.8 <20", "svelte": ">=5.56.7 <6", "vue": ">=3.5.40 <4" }, "optionalPeers": ["@absolutejs/isolated-jsc", "@angular/core", "@elysia/cron", "@modelcontextprotocol/sdk", "@tanstack/db", "drizzle-orm", "elysia", "react", "svelte", "vue"] }, "sha512-vDQRaPxdfTZV23zWabcpfW8EXJ7N4b6vbklnqWOQ9D6+LScrCaBxxAbAdcRrt52KBZoXrxe6Qv/XGbLQdUAXMA=="],
 

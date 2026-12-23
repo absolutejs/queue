@@ -45,6 +45,7 @@ describe('queue_store', () => {
 			}
 		};
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			registry: createJobRegistry(jobs),
 			store
 		});

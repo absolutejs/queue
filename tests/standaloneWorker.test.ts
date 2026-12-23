@@ -19,6 +19,7 @@ describe('runQueueWorker', () => {
 
 		// signals: [] so the test registers no process signal handlers
 		const worker = runQueueWorker({
+			retrySafe: 'read-only',
 			pollIntervalMs: 5,
 			registry,
 			signals: [],

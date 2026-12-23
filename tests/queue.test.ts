@@ -21,7 +21,11 @@ describe('@absolutejs/queue', () => {
 				sum = left + right;
 			}
 		);
-		const worker = createQueueWorker({ registry, store });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			registry,
+			store
+		});
 
 		await store.enqueue({
 			kind: 'math.add',
@@ -70,7 +74,12 @@ describe('@absolutejs/queue', () => {
 			calls += 1;
 			throw new Error('boom');
 		});
-		const worker = createQueueWorker({ backoff: () => 0, registry, store });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			backoff: () => 0,
+			registry,
+			store
+		});
 
 		await store.enqueue({
 			kind: 'always.fail',

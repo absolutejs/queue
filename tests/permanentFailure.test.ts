@@ -21,6 +21,7 @@ test('permanent failure is dead after one attempt with its reason, ordinary erro
 		maxAttempts: 5
 	});
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		store,
 		registry: createJobRegistry(jobs).on('paid', ({ permanent }) => {
 			if (permanent) throw new NonRetryableJobError('Approval expired');

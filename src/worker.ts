@@ -27,6 +27,7 @@ import {
 	type QueueFailureKind
 } from './healthLog';
 
+import { executeProtected } from './attempt';
 export const createQueueWorker = <Jobs extends JobMap>({
 	backoff = exponentialBackoff(),
 	concurrency = DEFAULT_CONCURRENCY,
@@ -35,6 +36,8 @@ export const createQueueWorker = <Jobs extends JobMap>({
 	onError,
 	pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
 	registry,
+	retrySafe,
+	shutdownMs = 5000,
 	requireClaimFencing = false,
 	requireKindFiltering = false,
 	store: givenStore,
@@ -53,6 +56,38 @@ export const createQueueWorker = <Jobs extends JobMap>({
 		throw new Error(
 			'This worker requires a store with atomic job kind filtering'
 		);
+	const attemptsStore = store.protectedJobs;
+	if (attemptsStore) {
+		if (
+			retrySafe !== undefined ||
+			!fenced ||
+			!store.supportsKindFiltering ||
+			![
+				attemptsStore.start,
+				attemptsStore.renew,
+				attemptsStore.confirm,
+				attemptsStore.hold
+			].every((f) => typeof f === 'function') ||
+			!Number.isSafeInteger(leaseMs) ||
+			leaseMs < 30 ||
+			leaseMs > 2147483647 ||
+			!Number.isSafeInteger(concurrency) ||
+			concurrency < 1 ||
+			concurrency > 1000 ||
+			!Number.isSafeInteger(shutdownMs) ||
+			shutdownMs < 1 ||
+			shutdownMs > 2147483647 ||
+			!Number.isSafeInteger(pollIntervalMs) ||
+			pollIntervalMs < 1 ||
+			pollIntervalMs > 2147483647
+		)
+			throw Error('Invalid protected worker');
+	} else if (retrySafe !== 'read-only' && retrySafe !== 'durable-idempotency')
+		throw Error(
+			'Use a protected job store or explicitly classify every handler on a separate retry-safe worker'
+		);
+	const controllers = new Set<AbortController>();
+	let uncertain = 0;
 	// 0.2.0: OTel tracer (noop when tracerProvider unset).
 	const tracer = tracerOrNoop(tracerProvider, '@absolutejs/queue');
 	const resolveTimeoutMs = (kind: keyof Jobs & string) =>
@@ -193,6 +228,54 @@ export const createQueueWorker = <Jobs extends JobMap>({
 
 			const controller = new AbortController();
 			const timeoutMs = resolveTimeoutMs(job.kind as keyof Jobs & string);
+			if (attemptsStore) {
+				if (
+					timeoutMs !== undefined &&
+					(!Number.isSafeInteger(timeoutMs) ||
+						timeoutMs <= 0 ||
+						timeoutMs > 2147483647)
+				)
+					throw Error('Invalid protected handler timeout');
+				controllers.add(controller);
+				try {
+					const ok = await executeProtected(
+						attemptsStore,
+						job.id,
+						job.claimToken!,
+						leaseMs,
+						timeoutMs,
+						controller,
+						async (operation) => {
+							await handler(job.payload, {
+								operation,
+								claimToken: job.claimToken,
+								attempts: job.attempts,
+								id: job.id,
+								kind: job.kind,
+								maxAttempts: job.maxAttempts,
+								signal: controller.signal
+							});
+						}
+					);
+					if (ok) {
+						completed++;
+						span.setStatus({ code: 1 });
+					} else {
+						uncertain++;
+						failed++;
+						span.setStatus({
+							code: 2,
+							message: 'Reconcile protected job'
+						});
+						onError?.(
+							Error('Protected job requires reconciliation')
+						);
+					}
+				} finally {
+					controllers.delete(controller);
+				}
+				return;
+			}
 			let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
 			try {
 				const run = handler(job.payload, {
@@ -303,6 +386,7 @@ export const createQueueWorker = <Jobs extends JobMap>({
 			let claimed;
 			try {
 				claimed = await store.claimDue({
+					...(attemptsStore ? { leaseMs } : {}),
 					kinds: kinds(),
 					limit: capacity,
 					now: tickStart,
@@ -316,6 +400,11 @@ export const createQueueWorker = <Jobs extends JobMap>({
 			// claiming, so drain observers never see an idle gap after a claim.
 			reads.delete(read);
 			const started = claimed.map(async (job) => {
+				if (
+					attemptsStore &&
+					(generation !== stopGeneration || draining)
+				)
+					return;
 				active += 1;
 				const attempt = { start: read.start };
 				attempts.add(attempt);
@@ -404,6 +493,14 @@ export const createQueueWorker = <Jobs extends JobMap>({
 			return {
 				package: '@absolutejs/queue',
 				kind: 'queue-worker',
+				...(attemptsStore
+					? {
+							execution: attemptsStore.durable
+								? ('protected' as const)
+								: ('synthetic' as const),
+							uncertain
+						}
+					: { execution: retrySafe }),
 				contract: 1,
 				observedAt: Date.now(),
 				mode: running
@@ -446,8 +543,15 @@ export const createQueueWorker = <Jobs extends JobMap>({
 			running = false;
 			stopGeneration += 1;
 			if (timer) clearTimeout(timer);
-			while (polling > 0 || active > 0)
+			const until = performance.now() + shutdownMs;
+			for (const controller of controllers) controller.abort();
+			while (polling > 0 || active > 0) {
+				if (attemptsStore && performance.now() >= until)
+					throw Error(
+						'Queue shutdown incomplete. Review durable claims'
+					);
 				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
 		}
 	};
 };

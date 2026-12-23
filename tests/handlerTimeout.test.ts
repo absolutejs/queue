@@ -28,6 +28,7 @@ describe('handler timeout', () => {
 		);
 		const errors: unknown[] = [];
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			backoff: () => 0,
 			handlerTimeoutMs: 20,
 			onError: (error) => errors.push(error),
@@ -53,6 +54,7 @@ describe('handler timeout', () => {
 			async () => new Promise<void>((resolve) => setTimeout(resolve, 10))
 		);
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			handlerTimeoutMs: () => undefined,
 			registry,
 			store

@@ -14,7 +14,12 @@ describe('worker.metrics() — 0.1.0', () => {
 	it('starts with zeroed cumulative counters', () => {
 		const store = createInMemoryJobStore(jobs);
 		const registry = createJobRegistry(jobs);
-		const worker = createQueueWorker({ concurrency: 4, registry, store });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			concurrency: 4,
+			registry,
+			store
+		});
 		const m = worker.metrics();
 		expect(m).toEqual({
 			active: 0,
@@ -45,7 +50,11 @@ describe('worker.metrics() — 0.1.0', () => {
 	it('counts completed runs', async () => {
 		const store = createInMemoryJobStore(jobs);
 		const registry = createJobRegistry(jobs).on('math.add', () => {});
-		const worker = createQueueWorker({ registry, store });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			registry,
+			store
+		});
 
 		await store.enqueue({
 			kind: 'math.add',
@@ -73,6 +82,7 @@ describe('worker.metrics() — 0.1.0', () => {
 		});
 		// 2 attempts → first throw is a retry, second is dead-lettered.
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			backoff: () => 0,
 			registry,
 			store
@@ -97,7 +107,11 @@ describe('worker.metrics() — 0.1.0', () => {
 	it('updates lastTickMs after each tick', async () => {
 		const store = createInMemoryJobStore(jobs);
 		const registry = createJobRegistry(jobs).on('math.add', () => {});
-		const worker = createQueueWorker({ registry, store });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			registry,
+			store
+		});
 		await store.enqueue({
 			kind: 'math.add',
 			payload: { left: 1, right: 1 }
@@ -120,6 +134,7 @@ describe('worker.drain() — 0.1.0', () => {
 		});
 		let calls = 0;
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			registry: createJobRegistry(jobs).on('math.add', async () => {
 				calls += 1;
 			}),
@@ -134,7 +149,11 @@ describe('worker.drain() — 0.1.0', () => {
 	it('refuses new claims after drain but keeps polling for reaps', async () => {
 		const store = createInMemoryJobStore(jobs);
 		const registry = createJobRegistry(jobs).on('math.add', () => {});
-		const worker = createQueueWorker({ registry, store });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			registry,
+			store
+		});
 
 		await store.enqueue({
 			kind: 'math.add',
@@ -160,7 +179,11 @@ describe('worker.drain() — 0.1.0', () => {
 		const registry = createJobRegistry(jobs).on('math.add', async () => {
 			await gate;
 		});
-		const worker = createQueueWorker({ registry, store });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			registry,
+			store
+		});
 		await store.enqueue({
 			kind: 'math.add',
 			payload: { left: 1, right: 1 }
@@ -219,7 +242,11 @@ describe('inMemoryJobStore.snapshot() / restore() — 0.1.0', () => {
 				sum = left + right;
 			}
 		);
-		const worker = createQueueWorker({ registry, store: replacement });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			registry,
+			store: replacement
+		});
 		const ran = await worker.runOnce();
 		expect(ran).toBe(1);
 		expect(sum).toBe(30);
@@ -271,6 +298,7 @@ it('records blocked reads, lease age, fencing and polling recovery without paylo
 	const claim = store.claimDue.bind(store);
 	let broken = true;
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		registry,
 		concurrency: 1,
 		store: {

@@ -57,6 +57,7 @@ describe('claim ownership fencing', () => {
 				}
 			);
 			const worker = createQueueWorker({
+				retrySafe: 'read-only',
 				store,
 				registry,
 				requireClaimFencing: true
@@ -100,6 +101,7 @@ describe('claim ownership fencing', () => {
 		store.failClaim = undefined;
 		expect(() =>
 			createQueueWorker({
+				retrySafe: 'read-only',
 				store,
 				registry: createJobRegistry(jobs),
 				requireClaimFencing: true

@@ -30,7 +30,7 @@ export const manifest = defineManifest<
 		accent: '#8b5cf6',
 		category: 'infrastructure',
 		description:
-			'Schema-defined background jobs for Elysia: `defineJobs` types and validates every payload, workers claim jobs atomically across processes, retry with exponential backoff, dead-letter after `maxAttempts`, and recover crashed workers via lease reaping. Stores are pluggable (`queue/job-store`): in-memory for development, Postgres or Redis for production.',
+			'Protected jobs use createProtectedJobStore with a tenant, durable journal, live grants, receipt lookup and reviewed recovery. Only explicitly retry-safe workers may use legacy stores.',
 		docsUrl: 'https://github.com/absolutejs/queue',
 		name: '@absolutejs/queue',
 		tagline:
@@ -102,7 +102,7 @@ export const manifest = defineManifest<
 				reversible: false
 			},
 			description:
-				'Add a job to the queue. `kind` must be one of the job kinds this app defines; `payload` must match that kind’s schema (invalid payloads are rejected). Use `runAtMs` to delay the job and `idempotencyKey` to dedupe repeat enqueues.',
+				'Add a job to the queue. `kind` must be one of the job kinds this app defines; `payload` must match that kind’s schema (invalid payloads are rejected). Use `runAtMs` to delay the job and supply a stable tenant-wide idempotencyKey for protected work.',
 			handler: async (
 				{ idempotencyKey, kind, maxAttempts, payload, runAtMs },
 				store
@@ -118,7 +118,7 @@ export const manifest = defineManifest<
 				return `enqueued ${kind} as ${id}`;
 			},
 			input: Type.Object({
-				idempotencyKey: Type.Optional(Type.String({ minLength: 1 })),
+				idempotencyKey: Type.String({ minLength: 1 }),
 				kind: Type.String({ minLength: 1 }),
 				maxAttempts: Type.Optional(
 					Type.Integer({ maximum: MAX_ATTEMPTS_CEILING, minimum: 1 })
@@ -210,7 +210,7 @@ export const manifest = defineManifest<
 	wiring: [
 		{
 			description:
-				'Define job kinds and handlers, pick a store, and mount the queue plugin — the in-process worker starts with your server.',
+				'Read-only example. Use the protected recipe for writes and remove retrySafe.',
 			id: 'default',
 			server: {
 				code: [
@@ -218,17 +218,17 @@ export const manifest = defineManifest<
 					'// inferred from these schemas and validated at enqueue and dequeue.',
 					'const jobs = defineJobs({',
 					'\t// TODO: replace the example kind with your real jobs.',
-					"\t'email.send': t.Object({ subject: t.String(), to: t.String() })",
+					"\t'report.read': t.Object({ subject: t.String(), to: t.String() })",
 					'});',
 					'',
-					"const registry = createJobRegistry(jobs).on('email.send', async (payload) => {",
-					'\t// TODO: do the work for this job kind.',
+					"const registry = createJobRegistry(jobs).on('report.read', async (payload) => {",
+					'\t// Read only. Never send or mutate with this worker.',
 					'});',
 					'',
 					'const jobStore = ${slot.store};',
 					'',
 					'// Mount with .use(backgroundJobs); enqueue via the `queue` decorator.',
-					'const backgroundJobs = queue({ concurrency: ${settings.concurrency}, registry, runWorker: ${settings.runWorker}, store: jobStore });'
+					"const backgroundJobs = queue({ retrySafe: 'read-only', concurrency: ${settings.concurrency}, registry, runWorker: ${settings.runWorker}, store: jobStore });"
 				].join('\n'),
 				imports: [
 					{
@@ -238,7 +238,23 @@ export const manifest = defineManifest<
 				],
 				placement: 'module-scope'
 			},
-			title: 'Define jobs and start the queue'
+			title: 'Start a read-only worker'
+		},
+		{
+			id: 'protected-jobs',
+			title: 'Dispatch protected jobs',
+			description:
+				'Supply a primary journal from createPostgresJobJournal or createRedisJobJournal. Require verified tenant, stable idempotencyKey, exact grants and receipt lookup. Resolve uncertain starts through review.',
+			server: {
+				placement: 'module-scope',
+				code: 'const store = createProtectedJobStore({ jobs, tenant, journal, authorize, grant, lookup, verifyReview });\nconst protectedWorker = createQueueWorker({ registry, store });\nprotectedWorker.start();',
+				imports: [
+					{
+						from: '@absolutejs/queue',
+						names: ['createProtectedJobStore', 'createQueueWorker']
+					}
+				]
+			}
 		},
 		{
 			description:

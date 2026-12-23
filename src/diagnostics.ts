@@ -79,6 +79,11 @@ function checkStore(file: string, store: Call['store']): Result {
 			};
 		}
 	}
+	if (selected === queuePackage && store.name === 'createProtectedJobStore')
+		return {
+			status: 'ok',
+			detail: 'Protected job store. Verify grants, evidence and journal durability on the host.'
+		};
 	const impl = implementations?.find(
 		(i) =>
 			i.factory === store.name &&
@@ -215,6 +220,52 @@ const provider: DiagnosticsProvider = {
 					sameQueue(source.importFile ?? file)
 				) {
 					if (
+						[
+							'createProtectedJobStore',
+							'createSyntheticJobJournal',
+							'runHandlerOnce'
+						].includes(source.name)
+					) {
+						const removed = source.name === 'runHandlerOnce';
+						const synthetic =
+							source.name === 'createSyntheticJobJournal' ||
+							source.literal('synthetic') === true;
+						const missing =
+							source.name === 'createProtectedJobStore' &&
+							[
+								'tenant',
+								'jobs',
+								'journal',
+								'grant',
+								'authorize',
+								'lookup',
+								'verifyReview'
+							].some(
+								(k) =>
+									source.literal(k) === absent ||
+									source.literal(k) === null ||
+									source.literal(k) === false
+							);
+						checks.push({
+							id: id + '.protection',
+							label: label + ' job protection',
+							status:
+								removed || missing
+									? 'fail'
+									: synthetic
+										? 'warn'
+										: 'skip',
+							detail: removed
+								? 'runHandlerOnce was removed. Enqueue under a stable business key.'
+								: missing
+									? 'Provide a tenant, jobs, journal, grant, authorize, lookup and verifyReview.'
+									: synthetic
+										? 'Use synthetic journals only in isolated tests.'
+										: 'Verify current grants and receipt lookup under crash recovery.'
+						});
+						return checks.length < 96;
+					}
+					if (
 						source.name === 'createWakeScheduler' ||
 						source.name === 'createSyntheticScheduleStore'
 					) {
@@ -278,6 +329,37 @@ const provider: DiagnosticsProvider = {
 					return checks.length < 96;
 				}
 				if (checks.length >= 96) return false;
+				const retry = source.literal('retrySafe');
+				const known =
+					typeof call.store !== 'symbol' &&
+					[
+						'createInMemoryJobStore',
+						'createRedisJobStore',
+						'createPostgresJobStore',
+						'createNeonJobStore'
+					].includes(call.store.name);
+				const protectedStore =
+					typeof call.store !== 'symbol' &&
+					call.store.name === 'createProtectedJobStore';
+				if (retry !== absent || known) {
+					const invalid =
+						retry !== unknown &&
+						(protectedStore ||
+							(retry !== 'read-only' &&
+								retry !== 'durable-idempotency'));
+					checks.push({
+						id: id + '.safety',
+						label: label + ' retry safety',
+						status: invalid
+							? 'fail'
+							: retry === unknown
+								? 'skip'
+								: 'warn',
+						detail: invalid
+							? 'Use protected storage for writes or explicitly declare retrySafe on a separate read-only or durably idempotent worker.'
+							: 'Verify every handler is safe to repeat, including after a lost completion.'
+					});
+				}
 				checks.push(
 					{
 						id: id + '.concurrency',

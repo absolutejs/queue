@@ -19,7 +19,9 @@ describe('queue plugin', () => {
 		const registry = createJobRegistry(jobs).on('math.add', () => {
 			ran += 1;
 		});
-		const app = new Elysia().use(queue({ registry, store }));
+		const app = new Elysia().use(
+			queue({ retrySafe: 'read-only', registry, store })
+		);
 
 		app.listen(0);
 		await store.enqueue({

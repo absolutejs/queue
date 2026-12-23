@@ -5,6 +5,42 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Stop old workers. Adopt verified jobs into createProtectedJobStore with a tenant, stable key, grants, independent lookup and review. Replace runHandlerOnce with enqueue and runOnce. Use retrySafe only on dedicated read-only or durably idempotent workers.",
+						"manual": true
+					},
+					"summary": "Require protected job grants and verified receipts by default, remove runHandlerOnce and require explicit retry safety on legacy workers",
+					"symbols": [
+						"createProtectedJobStore",
+						"createSyntheticJobJournal",
+						"createQueueWorker",
+						"runQueueWorker",
+						"queue",
+						"JobContext",
+						"ClaimDueOptions",
+						"JobStore",
+						"QueuePluginOptions",
+						"CreateQueueWorkerOptions",
+						"QueueWorkerDiagnostics",
+						"runHandlerOnce",
+						"RunHandlerOnceOptions"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "Reorder the generated tick outcome union without changing managed scheduling behavior",
+					"symbols": [
+						"createManagedScheduler"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.16.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Require live Agency authorization and verified outcomes for managed schedules, add separate queued execution, supervised shutdown and reviewed adoption",
 					"symbols": [

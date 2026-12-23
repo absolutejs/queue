@@ -1,18 +1,8 @@
 # @absolutejs/queue
 
 A durable, typed background-job queue for [Elysia](https://elysiajs.com) and the
-AbsoluteJS ecosystem. Persists jobs, claims them safely across workers, retries with
-backoff, dead-letters, and runs delayed one-shots.
-
-It does **not** reinvent cron — pair it with
-[`@elysiajs/cron`](https://elysiajs.com/plugins/cron) for recurring triggers. Cron
-decides _when_; the queue guarantees the work _happens_ (once, surviving restarts).
-
-> In-memory store, schema-defined typed registry, worker,
-> Elysia plugin, admin routes, standalone worker runner, a `runHandlerOnce`
-> helper for manual triggers / tests, and a control-plane `createWakeScheduler`
-> for waking idle-killed tenants. Production store:
-> [`@absolutejs/queue-postgres`](https://github.com/absolutejs/queue-adapters).
+AbsoluteJS ecosystem. Protected workers retain tenant-scoped operation records,
+check grants before dispatch and hold uncertain outcomes for review.
 
 ## Install
 
@@ -56,104 +46,94 @@ calls, 50,000 entries or 32 MiB of source, or skips files over 1 MiB.
 It ignores tests, fixtures, hidden paths, symlinks and common build output.
 Use `--metadata-only` to skip provider execution.
 
-## Usage
+## Protected jobs in 0.16
+
+Workers require a protected store by default. Use a separate registry and
+worker with `retrySafe: 'read-only'` or `retrySafe: 'durable-idempotency'`
+only when every handler can run more than once. The second option requires
+the receiver to retain an exact request binding across retries. The legacy
+stores support this explicit mode. Never opt a mixed registry into it.
 
 ```ts
-import { Elysia } from 'elysia';
-import {
-	createInMemoryJobStore,
-	createJobRegistry,
-	defineJobs,
-	queue,
-	t
-} from '@absolutejs/queue';
+import { createProtectedJobStore, createJobRegistry, defineJobs, queue, t } from '@absolutejs/queue';
+import { createPostgresJobJournal } from '@absolutejs/queue-postgres/drizzle';
 
-// Define jobs once: kind -> payload schema. Payload types are inferred from this
-// (no hand-written job map, no generics) and validated at enqueue + dequeue.
-// Build schemas with `t` from this package so they share one TypeBox instance.
-const jobs = defineJobs({
-	'email.send': t.Object({ to: t.String(), subject: t.String() }),
-	'webhook.deliver': t.Object({ url: t.String(), body: t.Unknown() })
+const jobs = defineJobs({ send: t.Object({ messageId: t.String() }) });
+const store = createProtectedJobStore({
+  jobs, tenant, journal: createPostgresJobJournal({ query }),
+  authorize, grant, lookup, verifyReview
 });
-
-const store = createInMemoryJobStore(jobs);
-const registry = createJobRegistry(jobs)
-	.on('email.send', async ({ to, subject }) => {
-		// to: string, subject: string — inferred from the schema
-	})
-	.on('webhook.deliver', async ({ url, body }, { attempts }) => {
-		// retried automatically; `attempts` is which try this is
-	});
-
-const app = new Elysia()
-	.use(queue({ registry, store })) // in-process worker auto-starts
-	.post('/welcome/:email', ({ params, queue }) =>
-		queue.enqueue('email.send', {
-			subject: 'Welcome',
-			to: params.email
-		})
-	)
-	.post('/notify', ({ body, queue }) =>
-		// delayed one-shot: deliver the webhook in 1 hour
-		queue.enqueue(
-			'webhook.deliver',
-			{ body, url: 'https://example.com/hook' },
-			{ runAt: Date.now() + 60 * 60 * 1000 }
-		)
-	)
-	.listen(3000);
+const registry = createJobRegistry(jobs).on('send', async ({ messageId }, ctx) => {
+  await deliver(messageId, ctx.operation!, ctx.signal);
+});
+const plugin = queue({ store, registry, leaseMs: 30000, shutdownMs: 5000 });
+const id = await store.enqueue({
+  kind: 'send', payload: { messageId }, idempotencyKey: businessKey
+});
 ```
 
-### Recurring jobs (with `@elysiajs/cron`)
+Apply protectedJobMigration on the primary database once. Use queue-postgres
+0.3.4 with a parameterized query function returning rows. For queue-redis
+0.2.2 use createRedisJobJournal({client: adaptIORedis(redis), persistent: true})
+with durable writes, no eviction and no key expiry. Stop and reconcile before
+using a restored or rolled-back journal. Use createSyntheticJobJournal and
+synthetic: true only in tests. Protect the journal at rest. Payloads must be
+plain JSON, with the canonical request at most 1 MiB. Keep keys and evidence
+references opaque. Grant and claim identifiers are references, never secrets.
 
-Pattern: keep the `store` at module scope so both the queue plugin's worker
-and the cron triggers reference the same backing state. The cron `run`
-callback doesn't receive an Elysia `Context`, so it can't reach the queue
-via decorators — it closes over the imported `store` directly.
+- Construct the store for a verified tenant. Supply a stable business key
+  unique across all kinds in that tenant. Bind the handler version, account
+  and destination in the payload or kind. Keep the original runAt and
+  maxAttempts on retries. Conflicts fail even after completion or cancellation.
+  Terminal jobs retain replay metadata and drop their payloads.
+- authorize(binding, step) checks live caller permission. grant(binding)
+  returns a trusted single-use id and expiresAt in epoch milliseconds.
+  Check the grant against the exact fingerprint and token on start and renewal.
+  Bind these callbacks to Agency when scheduled or delegated. A Queue grant
+  does not replace separate spend approval. Honor signal and check permission
+  immediately before sensitive calls. Cancellation is cooperative.
+- lookup(binding) verifies the exact provider operation independently and
+  returns {status: 'confirmed', evidence}, {status: 'no-effect'} or
+  {status: 'unknown'}. Never infer success from a void handler result.
+  Receipt verification must finish before the current lease expires.
+- A started attempt with an uncertain outcome stays in review. Call
+  store.listReviews(kind), store.inspect(id) and store.reconcile(id) to
+  confirm by lookup without dispatch. For a reviewed decision pass id,
+  expected revision, decision ('confirm' or 'no-effect'), workersStopped:
+  true, actor, reason and evidence to store.review. verifyReview must verify
+  the operator, evidence and actual worker termination. No-effect requires
+  independent lookup and a fresh grant before dispatch. It explicitly
+  authorizes a new attempt. Never reuse a grant or infer failure from timeout.
+- Cancellation before start closes the job. During execution it moves the
+  job to review and the next lease check signals the handler. Renewals run
+  at roughly one third of the remaining lease, at most one second apart.
+  Use synchronized clocks. An expired unstarted claim can be reclaimed up
+  to maxAttempts. Shutdown signals active protected handlers and rejects
+  after shutdownMs if the worker cannot drain. Inspect the durable journal
+  even after a clean shutdown.
 
-```ts
-// src/jobs/index.ts
-import {
-	createInMemoryJobStore,
-	createJobRegistry,
-	defineJobs,
-	queue,
-	t
-} from '@absolutejs/queue';
-import { cron } from '@elysiajs/cron';
-import { Elysia } from 'elysia';
+### Offline migration
 
-const jobs = defineJobs({
-	'email.send': t.Object({ to: t.String(), subject: t.String() })
-});
+Stop producers, workers and reapers. Freeze every old table, Redis namespace
+and backup. Inventory pending, claimed, dead, completed and canceled rows
+against independent receipts. Require explicit verified tenant and key mapping
+for every legacy ID and check for collisions across queues before import.
+Call store.adopt(input, {legacyId, disposition, actor, reason, evidence,
+workersStopped: true}) with the exact original request. Choose pending only
+for verified unstarted work, uncertain for ambiguous or canceled work, and
+confirmed only with verified success. The host must check that mapping and
+evidence in verifyReview. Retain unverifiable data offline and block those
+keys. Use a new key namespace when history is missing. Compare every imported
+ID and phase before enabling producers. Never run old workers on the new data.
 
-// Module-scoped so cron + worker reference the same backing state.
-export const store = createInMemoryJobStore(jobs);
-export const registry = createJobRegistry(jobs).on(
-	'email.send',
-	async () => {}
-);
+runHandlerOnce was removed. For a manual job enqueue the exact request and
+call worker.runOnce() on a dedicated worker. For local handler unit tests use
+the registry in isolation. For recurring work use managed schedules, passing
+the occurrence key and exact input through the job handoff. Record completion
+only when the underlying operation is verified.
 
-export const backgroundJobs = new Elysia({ name: 'background-jobs' })
-	.use(queue({ registry, store }))
-	.use(
-		cron({
-			name: 'weekly-digest',
-			pattern: '0 8 * * 1', // Mondays at 08:00
-			run: () =>
-				store.enqueue({
-					idempotencyKey: `weekly-digest:${new Date().toISOString().slice(0, 10)}`,
-					kind: 'email.send',
-					payload: {
-						subject: 'Weekly digest',
-						to: 'team@example.com'
-					}
-				})
-		})
-	);
-```
-
-Tag enqueues with a per-day `idempotencyKey` so a misfire doesn't double-run.
+Use Doctor 0.91 or newer with --queue. Pass a fresh store.recoveryReport(id)
+as local --evidence for review without disclosing a job identity or payload.
 
 ### Waking idle-killed tenants (`createWakeScheduler`)
 
@@ -232,53 +212,11 @@ are Sunday), standard either-day-field-matches semantics, **UTC only**. No
 names (`MON`), no `L`/`W`/`#`, no seconds, no macros — if you need those,
 run a real cron and call `wake` yourself.
 
-### One-shot manual triggers (`runHandlerOnce`)
-
-Sometimes you want to invoke a handler directly — manual backfills, admin
-re-runs, unit tests, or `bun scripts/foo.ts` wrappers that share logic with
-the cron. Use `runHandlerOnce`: it validates the payload through the
-registry's schema and synthesises a `JobContext` for you, then runs the
-handler — no worker, no store writes.
-
-```ts
-// scripts/runWeeklyDigest.ts
-import { runHandlerOnce } from '@absolutejs/queue';
-import { registry } from '../src/jobs/registry'; // direct import — see warning below
-
-await runHandlerOnce(registry, 'email.send', {
-	to: 'team@example.com',
-	subject: 'Weekly digest (manual trigger)'
-});
-```
-
-> **Don't import the barrel that re-exports `backgroundJobs`.** Importing the
-> Elysia plugin pulls in `@elysiajs/cron`, which keeps timers alive and
-> prevents your script from exiting. Either (a) split your jobs module so the
-> `registry` is exported from a different file than `backgroundJobs`, or
-> (b) `process.exit(0)` at the end of your script.
-
-`runHandlerOnce` accepts an `options.context` override (for `attempts`,
-`maxAttempts`, `id`, etc.) and an `options.validators` override (`false` to
-skip validation, or a pre-compiled `JobValidators` for hot loops).
-
-## How it works
-
-- **Schema-defined jobs** — `defineJobs` is the single source of truth: payload
-  types are inferred from TypeBox schemas (no hand-written job map, no `<Jobs>`
-  generics), and payloads are validated at enqueue and dequeue.
-- **Typed registry** — `kind → payload → handler`, checked end to end.
-- **`JobStore` interface** — `enqueue`, `claimDue` (atomic), `complete`, `fail`,
-  `reapStuck`, `listByKind`. Swap `createInMemoryJobStore` for a durable adapter in prod.
-- **Worker** — claims due jobs up to a concurrency cap, runs handlers, retries with
-  exponential backoff, dead-letters after `maxAttempts`, and reaps jobs whose worker
-  died (lease + `reapStuck`).
-- **Idempotency** — pass `idempotencyKey` to `enqueue` to dedupe.
-
 ## License
 
 BSL-1.1 — see [LICENSE](./LICENSE). Converts to Apache 2.0 on the Change Date per the license terms.
 
-### Claim ownership and expired workers
+### Claim ownership and expired workers in explicit retry-safe mode
 
 Stores can expose `completeClaim(id, claimToken)` and
 `failClaim(id, claimToken, options)`, returning `false` when that attempt no
@@ -492,4 +430,4 @@ observe its receipt before requesting queue.schedule.execute. Defer early
 arrivals until enqueue is verified. Never call the connector directly.
 The next tick checks the original source revision and completion receipt
 through task.lookup. For Sync supply createManagedSyncTask with an authoritative
-lookup. Use the updated Redis 0.2.1 or PostgreSQL 0.3.3 job adapters.
+lookup. Use the updated Redis 0.2.2 or PostgreSQL 0.3.4 job adapters.

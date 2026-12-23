@@ -31,6 +31,10 @@ export type QueueDecorator<Jobs extends JobMap> = {
 };
 
 export type QueuePluginOptions<Jobs extends JobMap> = {
+	retrySafe?: 'read-only' | 'durable-idempotency';
+	shutdownMs?: number;
+	leaseMs?: number;
+	handlerTimeoutMs?: number;
 	backoff?: BackoffStrategy;
 	concurrency?: number;
 	registry: JobRegistry<Jobs>;
@@ -43,11 +47,24 @@ export const queue = <Jobs extends JobMap>({
 	concurrency,
 	registry,
 	runWorker = DEFAULT_RUN_WORKER,
+	retrySafe,
+	shutdownMs,
+	leaseMs,
+	handlerTimeoutMs,
 	store: givenStore
 }: QueuePluginOptions<Jobs>) => {
 	// Enqueues are recorded for `queue_store` too.
 	const store = watchQueueCalls('store', givenStore);
-	const worker = createQueueWorker({ backoff, concurrency, registry, store });
+	const worker = createQueueWorker({
+		retrySafe,
+		shutdownMs,
+		leaseMs,
+		handlerTimeoutMs,
+		backoff,
+		concurrency,
+		registry,
+		store
+	});
 
 	const decorator: QueueDecorator<Jobs> = {
 		diagnostics: () =>

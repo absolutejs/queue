@@ -43,6 +43,7 @@ export type EnqueueInput<Jobs extends JobMap, Kind extends keyof Jobs> = {
 };
 
 export type JobContext<Jobs extends JobMap, Kind extends keyof Jobs> = {
+	operation?: import('./protected').JobBinding;
 	claimToken?: string;
 	attempts: number;
 	id: JobId;
@@ -57,6 +58,7 @@ export type JobHandler<Jobs extends JobMap, Kind extends keyof Jobs> = (
 ) => Promise<void> | void;
 
 export type ClaimDueOptions = {
+	leaseMs?: number;
 	/** Claim only these kinds; an empty list claims nothing. Omitted means all kinds supported by the store definition. */
 	kinds?: readonly string[];
 	limit: number;
@@ -95,6 +97,7 @@ export type ReapStuckOptions = {
 // Required methods are the worker contract. Optional methods power
 // observability/admin tooling (createQueueRoutes) — stores may omit them.
 export type JobStore<Jobs extends JobMap> = {
+	protectedJobs?: import('./attempt').ProtectedAttempts;
 	/** The store filters kinds atomically before applying its claim limit. */
 	supportsKindFiltering?: true;
 	cancel?: (id: JobId) => Promise<boolean>;
@@ -145,6 +148,9 @@ export type JobRegistry<Jobs extends JobMap> = {
 export type BackoffStrategy = (attempt: number) => number;
 
 export type CreateQueueWorkerOptions<Jobs extends JobMap> = {
+	/** Only for a separate worker whose entire registry has this guarantee. */
+	retrySafe?: 'read-only' | 'durable-idempotency';
+	shutdownMs?: number;
 	backoff?: BackoffStrategy;
 	concurrency?: number;
 	/**
@@ -456,6 +462,8 @@ export type QueueWorkerDiagnostics = Pick<
 	package: '@absolutejs/queue';
 	contract: 1;
 	kind: 'queue-worker';
+	execution?: 'protected' | 'synthetic' | 'read-only' | 'durable-idempotency';
+	uncertain?: number;
 	observedAt: number;
 	mode: 'automatic' | 'manual' | 'stopped' | 'disabled';
 	handlers: number;

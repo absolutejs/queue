@@ -25,6 +25,7 @@ const setup = (concurrency: number) => {
 		running -= 1;
 	});
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		concurrency,
 		pollIntervalMs: 10,
 		registry,

@@ -11,6 +11,7 @@ test('an older worker leaves newer jobs pending and can reach its own jobs behin
 	const added = await store.enqueue({ kind: 'added', payload: {}, runAt: 1 });
 	const old = await store.enqueue({ kind: 'old', payload: {}, runAt: 2 });
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		store,
 		registry: createJobRegistry(jobs).on('old', () => {}),
 		concurrency: 1,
@@ -21,6 +22,7 @@ test('an older worker leaves newer jobs pending and can reach its own jobs behin
 	expect((await store.get?.(added))?.attempts).toBe(0);
 	expect((await store.get?.(old))?.status).toBe('done');
 	const upgraded = createQueueWorker({
+		retrySafe: 'read-only',
 		store,
 		registry: createJobRegistry(jobs).on('added', () => {}),
 		requireKindFiltering: true
@@ -32,6 +34,7 @@ test('a worker with no handlers claims nothing', async () => {
 	const store = createInMemoryJobStore(jobs);
 	const id = await store.enqueue({ kind: 'added', payload: {} });
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		store,
 		registry: createJobRegistry(jobs),
 		requireKindFiltering: true
@@ -43,6 +46,7 @@ test('strict workers reject stores that ignore kind filtering', () => {
 	const store = createInMemoryJobStore(jobs);
 	expect(() =>
 		createQueueWorker({
+			retrySafe: 'read-only',
 			store: { ...store, supportsKindFiltering: undefined },
 			registry: createJobRegistry(jobs),
 			requireKindFiltering: true

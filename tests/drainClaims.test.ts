@@ -29,6 +29,7 @@ test('drain reports pending claims and stop waits through the resulting handler'
 		return claim(options);
 	};
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		concurrency: 1,
 		store,
 		registry: createJobRegistry(jobs).on('task', async () => {
@@ -75,6 +76,7 @@ test('stop prevents a poll already awaiting reaping from making a new claim', as
 	};
 	let calls = 0;
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		concurrency: 1,
 		store,
 		registry: createJobRegistry(jobs).on('task', () => {
@@ -106,6 +108,7 @@ test('a rejected claim releases shutdown accounting', async () => {
 		throw Error('claim unavailable');
 	};
 	const worker = createQueueWorker({
+		retrySafe: 'read-only',
 		concurrency: 1,
 		store,
 		registry: createJobRegistry(jobs).on('task', () => {})

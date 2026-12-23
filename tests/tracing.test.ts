@@ -81,6 +81,7 @@ describe('queue 0.2.0 — OTel tracing via @absolutejs/telemetry', () => {
 		const store = createInMemoryJobStore(jobs);
 		const registry = createJobRegistry(jobs).on('math.add', () => {});
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			registry,
 			store,
 			tracerProvider: provider,
@@ -107,6 +108,7 @@ describe('queue 0.2.0 — OTel tracing via @absolutejs/telemetry', () => {
 			throw new Error('handler boom');
 		});
 		const worker = createQueueWorker({
+			retrySafe: 'read-only',
 			backoff: () => 0,
 			registry,
 			store,
@@ -124,7 +126,11 @@ describe('queue 0.2.0 — OTel tracing via @absolutejs/telemetry', () => {
 	it('without tracerProvider the worker still runs (noop path)', async () => {
 		const store = createInMemoryJobStore(jobs);
 		const registry = createJobRegistry(jobs).on('math.add', () => {});
-		const worker = createQueueWorker({ registry, store });
+		const worker = createQueueWorker({
+			retrySafe: 'read-only',
+			registry,
+			store
+		});
 		await store.enqueue({
 			kind: 'math.add',
 			payload: { a: 1, b: 2 }
