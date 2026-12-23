@@ -6,6 +6,25 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Require live Agency authorization and verified outcomes for managed schedules, add separate queued execution, supervised shutdown and reviewed adoption",
+					"symbols": [
+						"createManagedScheduler",
+						"startScheduleSupervisor",
+						"inventorySchedules",
+						"adoptSchedule",
+						"createSchedulePolicy",
+						"ScheduleState",
+						"ManagedSchedulerOptions"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.15.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Add reviewed durable scheduling and PostgreSQL occurrence claims, preserve local wake baselines and recheck disablement before dispatch",
 					"symbols": [
 						"createWakeScheduler",

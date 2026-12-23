@@ -234,7 +234,10 @@ const provider: DiagnosticsProvider = {
 							'task',
 							'store',
 							'authorize',
-							'verifyReview'
+							'verifyReview',
+							...(source.literal('synthetic') === true
+								? []
+								: ['agency'])
 						].some(
 							(k) =>
 								source.literal(k) === absent ||
@@ -250,7 +253,7 @@ const provider: DiagnosticsProvider = {
 									? 'warn'
 									: 'skip',
 							detail: missing
-								? 'Provide tenant, id, configuration, task, store and live authorization and review callbacks.'
+								? 'Provide tenant, id, configuration, task, store, Agency and live authorization and review callbacks.'
 								: synthetic
 									? 'Synthetic scheduling is for offline tests only.'
 									: 'Verify durable claims, current permission and lookup evidence in a host recovery drill.'

@@ -1,3 +1,8 @@
+import {
+	scheduleAuthority,
+	occurrenceFields,
+	type ScheduleAgency
+} from './scheduleAgency';
 import { parseCronExpression, cronMatchesMinute } from './cron';
 
 export type ScheduleIdentity = { tenant: string; id: string };
@@ -29,6 +34,7 @@ export type ScheduleTask = {
 	durableIdempotency?: true;
 };
 type Pending = {
+	authority?: string;
 	idempotent: boolean;
 	occurrence: ScheduleOccurrence;
 	phase: 'ready' | 'started' | 'held';
@@ -36,6 +42,8 @@ type Pending = {
 	cancelled: boolean;
 };
 export type ScheduleState = ScheduleIdentity & {
+	authority?: string;
+	lastReceipt?: string;
 	revision: number;
 	generation: number;
 	definition: ManagedSchedule;
@@ -73,6 +81,8 @@ type Change = Review &
 export type ManagedSchedulerOptions = ScheduleIdentity & {
 	store: ScheduleStore;
 	synthetic?: true;
+	agency?: ScheduleAgency;
+	enqueue?: (job: ScheduleOccurrence, signal: AbortSignal) => Promise<void>;
 	configuration: string;
 	task: ScheduleTask;
 	authorize: (
@@ -215,6 +225,13 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 		now = Date.now
 	} = options;
 	const task = Object.freeze({ ...options.task });
+	const { enqueue } = options;
+	const agency = options.agency
+		? scheduleAuthority(options.agency, tenant, !!enqueue)
+		: undefined;
+	ensure(agency || (options.synthetic === true && !store.durable));
+	ensure(enqueue === undefined || (typeof enqueue === 'function' && agency));
+	const binding = agency?.binding;
 	const identity = Object.freeze({ tenant, id });
 	ensure(
 		text(tenant) &&
@@ -292,6 +309,11 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 		return next;
 	};
 	let active: AbortController | undefined;
+	const workers = new Set<AbortController>();
+	function interrupt() {
+		active?.abort();
+		for (const c of workers) c.abort();
+	}
 	const review = async (input: Change) => {
 		const change = copy(input);
 		const row = await read();
@@ -306,6 +328,8 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 		if (change.action === 'configure') {
 			valid(change.definition);
 			ensure(change.definition.configuration === configuration);
+			if (row && row.authority !== binding)
+				ensure(!row.pending && change.workersStopped === true);
 			const anchor = change.baseline ?? clock();
 			ensure(
 				time(anchor) &&
@@ -318,11 +342,13 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 			const next = await save(
 				{
 					...identity,
+					authority: binding,
 					definition: change.definition,
 					revision: change.expected,
 					generation: (row?.generation ?? 0) + 1,
 					through: Math.max(anchor, row?.through ?? 0),
 					lastCompleted: row?.lastCompleted,
+					lastReceipt: row?.lastReceipt,
 					pending:
 						pending && pending.phase !== 'ready'
 							? { ...pending, cancelled: true }
@@ -332,7 +358,7 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 				pending?.occurrence.key,
 				change
 			);
-			active?.abort();
+			interrupt();
 			return next;
 		}
 		ensure(row?.pending && row.pending.occurrence.key === change.key);
@@ -350,21 +376,41 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 				change.key,
 				change
 			);
-			active?.abort();
+			interrupt();
 			return next;
 		}
 		ensure(
 			(change.action === 'confirm' || change.action === 'no-effect') &&
 				change.workersStopped === true &&
 				pending.phase !== 'ready' &&
-				!active
+				!active &&
+				!workers.size
 		);
+		let confirmed: string | undefined;
+		if (pending.authority) {
+			ensure(
+				agency &&
+					binding === pending.authority &&
+					pending.occurrence.configuration === configuration
+			);
+			const o = pending.occurrence;
+			await permit('lookup', o);
+			confirmed = await agency.lookup(o, 'execute');
+			const result = await task.lookup(copy(o));
+			if (change.action === 'confirm')
+				ensure(confirmed && result === 'complete');
+			else ensure(!confirmed && result !== 'complete');
+		}
 		return save(
 			{
 				...row,
 				pending: undefined,
 				lastCompleted:
-					change.action === 'confirm' ? change.key : row.lastCompleted
+					change.action === 'confirm'
+						? change.key
+						: row.lastCompleted,
+				lastReceipt:
+					change.action === 'confirm' ? confirmed : row.lastReceipt
 			},
 			change.action,
 			change.key,
@@ -372,6 +418,8 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 		);
 	};
 	const eligible = (row: ScheduleState, p: Pending) =>
+		row.authority === binding &&
+		p.authority === binding &&
 		row.definition.enabled &&
 		!p.cancelled &&
 		row.generation === p.occurrence.generation &&
@@ -379,10 +427,105 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 		p.occurrence.configuration === configuration &&
 		clock() >= p.occurrence.due &&
 		clock() < p.occurrence.expires;
+	const authorizeJob = async (raw: ScheduleOccurrence) => {
+		const job = copy(raw);
+		ensure(enqueue && agency && Object.keys(job).length === 8);
+		await permit('worker', job);
+		const row = await read();
+		ensure(
+			row?.pending &&
+				row.pending.phase !== 'ready' &&
+				eligible(row, row.pending) &&
+				JSON.stringify(occurrenceFields(job)) ===
+					JSON.stringify(occurrenceFields(row.pending.occurrence))
+		);
+		return true as const;
+	};
+	const processJob = async (
+		raw: ScheduleOccurrence,
+		signal?: AbortSignal
+	) => {
+		ensure(agency && enqueue);
+		const job = copy(raw);
+		await authorizeJob(job);
+		ensure(await agency.lookup(job, 'enqueue'));
+		const controller = new AbortController();
+		const stop = () => controller.abort();
+		const guard = async () => {
+			signal?.throwIfAborted();
+			controller.signal.throwIfAborted();
+			await authorizeJob(job);
+			signal?.throwIfAborted();
+			controller.signal.throwIfAborted();
+		};
+		signal?.addEventListener('abort', stop, { once: true });
+		workers.add(controller);
+		const clear = watch(job, guard, stop, controller.signal);
+		try {
+			await agency.run(job, 'execute', guard, async () => {
+				await task.execute({
+					...copy(job),
+					signal: controller.signal,
+					authorize: guard
+				});
+				await permit('lookup', job);
+				ensure((await task.lookup(copy(job))) === 'complete');
+			});
+		} finally {
+			workers.delete(controller);
+			clear();
+			stop();
+			signal?.removeEventListener('abort', stop);
+		}
+	};
+	function watch(
+		o: ScheduleOccurrence,
+		guard: () => Promise<void>,
+		stop: () => void,
+		signal: AbortSignal
+	) {
+		let checking = false;
+		const monitor = setInterval(() => {
+			if (!checking) {
+				checking = true;
+				void guard()
+					.catch(stop)
+					.finally(() => {
+						checking = false;
+					});
+			}
+		}, 1000);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const deadline = () => {
+			try {
+				const left = o.expires - clock();
+				if (left <= 0) stop();
+				else timer = setTimeout(deadline, Math.min(left, 2147483647));
+			} catch {
+				stop();
+			}
+		};
+		const cleanup = () => {
+			signal.removeEventListener('abort', cleanup);
+			clearInterval(monitor);
+			clearTimeout(timer);
+		};
+		if (signal.aborted) cleanup();
+		else {
+			signal.addEventListener('abort', cleanup, { once: true });
+			deadline();
+		}
+		return cleanup;
+	}
 	const tick = async (signal?: AbortSignal) => {
 		signal?.throwIfAborted();
 		let row = await read();
 		ensure(row);
+		if (
+			row.authority !== binding ||
+			(row.pending && row.pending.authority !== binding)
+		)
+			return 'review';
 		if (
 			row.pending?.phase === 'ready' &&
 			row.definition.configuration === configuration
@@ -427,6 +570,7 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 					...row,
 					through: slot.due,
 					pending: {
+						authority: binding,
 						occurrence: { ...occurrence, input },
 						phase: 'ready',
 						idempotent: task.durableIdempotency === true,
@@ -444,15 +588,23 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 			if (o.configuration !== configuration) return 'review';
 			await permit('lookup', o);
 			const result = await task.lookup(copy(o));
-			if (result === 'complete') {
+			const receipt = await agency?.lookup(o, 'execute');
+			if (result === 'complete' && (!agency || receipt)) {
 				await save(
-					{ ...row, pending: undefined, lastCompleted: o.key },
+					{
+						...row,
+						pending: undefined,
+						lastCompleted: o.key,
+						lastReceipt: receipt
+					},
 					'verified',
 					o.key
 				);
 				return 'completed';
 			}
 			if (
+				receipt ||
+				enqueue ||
 				pending.phase !== 'held' ||
 				!eligible(row, pending) ||
 				(result !== 'no-effect' &&
@@ -498,27 +650,46 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 				throw Error('Schedule no longer authorized');
 			}
 		};
-		const monitor = setInterval(() => {
-			if (!checking) {
-				checking = true;
-				void guard()
-					.catch(stop)
-					.finally(() => {
-						checking = false;
-					});
-			}
-		}, 1000);
-		let checking = false;
+		const cleanup = watch(o, guard, stop, controller.signal);
 		try {
 			await guard();
-			await task.execute({
-				...copy(o),
-				authorize: guard,
-				signal: controller.signal
-			});
+			const work = async () => {
+				await task.execute({
+					...copy(o),
+					authorize: guard,
+					signal: controller.signal
+				});
+				if (agency) {
+					await permit('lookup', o);
+					ensure((await task.lookup(copy(o))) === 'complete');
+				}
+			};
+			let receipt: string | undefined;
+			if (agency && enqueue) {
+				await agency.run(o, 'enqueue', guard, () =>
+					enqueue(copy(o), controller.signal)
+				);
+				await guard();
+				await save(
+					{
+						...started,
+						pending: { ...started.pending!, phase: 'held' }
+					},
+					'queued',
+					o.key
+				);
+				return 'queued';
+			}
+			if (agency) receipt = await agency.run(o, 'execute', guard, work);
+			else await work();
 			await guard();
 			await save(
-				{ ...started, pending: undefined, lastCompleted: o.key },
+				{
+					...started,
+					pending: undefined,
+					lastCompleted: o.key,
+					lastReceipt: receipt
+				},
 				'complete',
 				o.key
 			);
@@ -546,7 +717,7 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 			}
 			return live?.lastCompleted === o.key ? 'completed' : 'review';
 		} finally {
-			clearInterval(monitor);
+			cleanup();
 			signal?.removeEventListener('abort', stop);
 			stop();
 			active = undefined;
@@ -554,8 +725,11 @@ export function createManagedScheduler(options: ManagedSchedulerOptions) {
 	};
 	let busy = false;
 	return Object.freeze({
+		identity,
 		read,
 		review,
+		authorizeJob,
+		processJob,
 		tick: async (signal?: AbortSignal) => {
 			if (busy) return 'busy' as const;
 			busy = true;

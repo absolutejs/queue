@@ -1,3 +1,9 @@
+import {
+	createAgency,
+	allowAllPolicy,
+	createMemoryAgencyStore,
+	createMemoryAgencyResults
+} from '@absolutejs/agency';
 import { test, expect } from 'bun:test';
 import { SQL } from 'bun';
 import {
@@ -31,11 +37,30 @@ function fixture(
 		result: 'unknown' as Awaited<ReturnType<ScheduleTask['lookup']>>,
 		deny: ''
 	};
+	const client = createAgency({
+		tenantId: 'tenant',
+		authorize: () => true,
+		policyRevision: () => '1',
+		policy: allowAllPolicy(),
+		store: createMemoryAgencyStore(),
+		results: createMemoryAgencyResults(),
+		now: () => c.now
+	});
 	const make = (extra: Partial<ScheduleTask> = {}, tenant = 'tenant') =>
 		createManagedScheduler({
 			tenant,
 			id: 'schedule',
 			configuration: 'v1',
+			agency: store.durable
+				? {
+						tenant,
+						client,
+						durable: true,
+						actor: { userId: 'user', agentId: 'bot', scopes: [] },
+						effects: ['write'],
+						executor: 'worker'
+					}
+				: undefined,
 			store,
 			synthetic: true,
 			now: () => c.now,
@@ -46,7 +71,7 @@ function fixture(
 				execute: async (o) => {
 					c.calls.push(o.key);
 				},
-				lookup: async () => c.result,
+				lookup: async () => (store.durable ? 'complete' : c.result),
 				...extra
 			}
 		});

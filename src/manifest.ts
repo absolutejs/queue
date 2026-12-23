@@ -242,7 +242,27 @@ export const manifest = defineManifest<
 		},
 		{
 			description:
-				'Single-process best-effort wakes. For durable scheduling use createManagedScheduler with createPostgresScheduleStore. Local schedules that poke idle-killed tenants awake, so a tenant cron still fires when its process is asleep. The wake action is yours — an HTTP poke (httpWake) or runtime.ensure(tenant).',
+				'Verify ownership, install scheduleMigration and configure a durable Agency 0.9 client with live policy and protected results. Adopt reviewed schedules once before startup. End with await supervisor.stop() and inspect unresolved work.',
+			id: 'managed-scheduler',
+			server: {
+				code: 'const scheduler = createManagedScheduler({ tenant, id, configuration, store: createPostgresScheduleStore({ query }), agency: { tenant, client, actor, executor, effects, durable: true }, authorize, verifyReview, task });\nconst supervisor = startScheduleSupervisor({ scheduler, intervalMs: 1000, tickTimeoutMs: 30000, shutdownMs: 5000, report });',
+				imports: [
+					{
+						from: '@absolutejs/queue',
+						names: [
+							'createManagedScheduler',
+							'createPostgresScheduleStore',
+							'startScheduleSupervisor'
+						]
+					}
+				],
+				placement: 'module-scope'
+			},
+			title: 'Supervise a managed schedule'
+		},
+		{
+			description:
+				'Single-process best-effort wakes. For durable scheduling use createManagedScheduler with createPostgresScheduleStore, live Agency and startScheduleSupervisor. Local schedules that poke idle-killed tenants awake, so a tenant cron still fires when its process is asleep. The wake action is yours — an HTTP poke (httpWake) or runtime.ensure(tenant).',
 			id: 'wake-scheduler',
 			server: {
 				code: [

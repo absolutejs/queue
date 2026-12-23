@@ -188,25 +188,28 @@ describe('queue_worker', () => {
 describe('queue_lease and queue_failures', () => {
 	it('a job past its lease fails the lease check', async () => {
 		const store = createInMemoryJobStore(jobs);
-		let release: () => void = () => {};
-		const gate = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		const registry = createJobRegistry(jobs).on('mail.send', () => gate);
+		const registry = createJobRegistry(jobs);
 		const worker = createQueueWorker({ leaseMs: 40, registry, store });
-		await store.enqueue({ kind: 'mail.send', payload: { to: 'a' } });
-		const running = worker.runOnce();
-		await Bun.sleep(5);
-		const checks = createQueueHealthChecks({ worker });
+		// Exercise the exact warning and expiry boundaries without relying on timer jitter.
+		let oldestActiveMs = 31;
+		const checks = createQueueHealthChecks({
+			worker: {
+				...worker,
+				metrics: () => ({
+					...worker.metrics(),
+					active: 1,
+					oldestActiveMs
+				})
+			}
+		});
 		expect((await run(checks, 'queue_lease')).status).toBe('pass');
-		await Bun.sleep(30);
+		oldestActiveMs = 32;
 		expect((await run(checks, 'queue_lease')).status).toBe('warn');
-		await Bun.sleep(15);
+		oldestActiveMs = 40;
+		expect((await run(checks, 'queue_lease')).status).toBe('fail');
 		expect((await run(checks, 'queue_lease')).message).toContain(
 			'another worker may run it again'
 		);
-		release();
-		await running;
 	});
 
 	it('failures over the window warn and fail; dead letters warn', async () => {

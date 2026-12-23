@@ -396,7 +396,7 @@ Use @absolutejs/queue-postgres 0.3.1 or @absolutejs/queue-redis 0.1.1
 with Queue 0.13. Wrap ioredis clients with adaptIORedis. Drain older
 producers before relying on the new atomic Redis enqueue behavior.
 
-### Managed schedules in 0.14.1
+### Managed schedules in 0.15
 
 For work shared across replicas apply `scheduleMigration` and supply
 `createPostgresScheduleStore({query})` with primary reads. Each commit compares
@@ -407,14 +407,19 @@ references only. Memory requires explicit synthetic mode at both layers.
 
 ```ts
 const scheduler = createManagedScheduler({
-  tenant, id, configuration, store, authorize, verifyReview, task
+  tenant, id, configuration, store, authorize, verifyReview, task,
+  agency: { tenant, client, actor, executor, effects, durable: true }
 });
 await scheduler.review({
   action: 'configure', expected: 0, actor, evidence, workersStopped: true,
   baseline: verifiedThrough,
   definition: { configuration, enabled: true, every: 60000, ttlMs: 30000 }
 });
-await scheduler.tick(signal);
+const supervisor = startScheduleSupervisor({
+  scheduler, intervalMs: 1000, shutdownMs: 5000, tickTimeoutMs: 30000, report, signal
+});
+// At shutdown
+const { drained, unresolved } = await supervisor.stop();
 ```
 
 Configure once per tenant and schedule. Drive tick periodically from one or
@@ -437,9 +442,54 @@ the next check or one-second monitor poll, subject to store availability.
 
 Task prepare is read-only and returns a stable non-secret input. Execute must
 await verified completion. Lookup verifies that exact key and input, returning
-complete, no-effect or unknown. A failed handler can retry after no-effect proof
+complete, no-effect or unknown. A retry can request another Agency lease after no-effect proof
 or when the original and current receiver guarantee durable idempotency on
 the exact occurrence. A crashed started attempt is never taken over. Stop
 workers and review with confirm or no-effect, expected revision, key,
 workersStopped, actor and evidence. No-effect review closes the occurrence.
 Authorize any replacement separately. Never use timeouts as proof of no effect.
+
+### Migrating to 0.15
+
+Stop old writers before upgrading. Keep your PostgreSQL tables. Resolve old
+pending attempts against independent evidence first. An unbound 0.14 row
+returns `review` until you submit a reviewed configure with the current
+revision and `workersStopped: true`. This starts a new cadence. Never run old
+binaries against the adopted rows. For a new store, inspect
+`inventorySchedules({ tenant, wake: snapshot, sync: engine.listSchedules(), rag: schedules })`.
+Split multi-source RAG work into one ID per source. Resolve invalid patterns
+and collisions. Review timezone, jitter, startup triggers and delivery history.
+Pass an entry to `adoptSchedule({scheduler, entry, configuration, ttlMs, baseline,
+workersStopped: true, actor, evidence, catchUp: 'latest', review})`.
+Verify the baseline and issue disposition independently. Only the initial
+revision can be adopted this way. Never copy legacy callbacks or URLs.
+
+Use a tenant-bound @absolutejs/agency 0.9 client backed by a durable journal
+and protected results. Setting durable is a host assertion. Use a dedicated
+service actor with explicit scopes and effects. Its policy must check the
+authenticated tenant against the occurrence input, resource and action, and
+supply a current policy revision. Configure live authorization for inspection
+as well as dispatch. The optional createSchedulePolicy helper binds an
+@absolutejs/policy engine to a tenant, policyId and live digest callback.
+Keep the actor, executor, effects and configuration stable across replicas.
+Synthetic exemption requires both synthetic mode and a non-durable store.
+
+The supervisor starts immediately, waits between completed ticks and signals
+overdue work. An uncooperative task retains its slot. Alert on timeout, error,
+review or unresolved shutdown. A drained supervisor can still have unresolved
+durable work. Stop external queue workers separately. Lookup requires both a
+successful Agency receipt and the matching task checkpoint. Agency refuses
+to replay uncertain work, even for an idempotent receiver. Review the Agency
+attempt first, then reconcile Queue. A confirmed completion must still have
+checkpoint evidence. A denied action needs approval or reviewed closure.
+Keep Agency inspection history accessible for the schedule actor.
+
+For queued RAG pass a direct createManagedRAGTask **without** its legacy
+handoff. Set Queue's enqueue(job, signal) to durably accept the exact job
+under job.key. In the consumer call scheduler.processJob(job, signal).
+Authorization for queue.schedule.enqueue covers only enqueue. A worker must
+observe its receipt before requesting queue.schedule.execute. Defer early
+arrivals until enqueue is verified. Never call the connector directly.
+The next tick checks the original source revision and completion receipt
+through task.lookup. For Sync supply createManagedSyncTask with an authoritative
+lookup. Use the updated Redis 0.2.1 or PostgreSQL 0.3.3 job adapters.
