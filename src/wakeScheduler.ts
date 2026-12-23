@@ -35,7 +35,7 @@ type EntryState = {
 };
 
 /**
- * Host/control-plane-side durable scheduler: fires per-tenant schedules and
+ * Single-process wake scheduler: fires per-tenant schedules and
  * wakes tenants via a caller-supplied action. Closes the "background jobs
  * that survive process death" gap — a tenant's 6-hourly cron still fires
  * when the tenant process was idle-killed, because the schedule lives in
@@ -55,6 +55,13 @@ export const createWakeScheduler = ({
 	wake
 }: CreateWakeSchedulerOptions): WakeScheduler => {
 	const tracer = tracerOrNoop(tracerProvider, '@absolutejs/queue');
+	if (
+		!Number.isSafeInteger(tickMs) ||
+		tickMs <= 0 ||
+		tickMs > 2147483647 ||
+		!['skip', 'once'].includes(catchUp)
+	)
+		throw Error('Invalid wake settings');
 	const states = new Map<string, EntryState>();
 	let running = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -87,7 +94,19 @@ export const createWakeScheduler = ({
 			throw new Error(
 				`Wake entry "${entry.id}" needs exactly one of "every" or "cron" — got both`
 			);
-		if (entry.every !== undefined && entry.every <= 0)
+		if (
+			!entry.id.trim() ||
+			!entry.tenant.trim() ||
+			(entry.enabled !== undefined &&
+				typeof entry.enabled !== 'boolean') ||
+			!Number.isSafeInteger(entry.jitterMs ?? 0) ||
+			(entry.jitterMs ?? 0) < 0
+		)
+			throw Error('Invalid wake entry');
+		if (
+			entry.every !== undefined &&
+			(!Number.isSafeInteger(entry.every) || entry.every <= 0)
+		)
 			throw new Error(
 				`Wake entry "${entry.id}" has a non-positive "every" (${entry.every}ms)`
 			);
@@ -267,11 +286,23 @@ export const createWakeScheduler = ({
 
 			// Fire concurrently — one tenant's failing (or hanging) wake
 			// never blocks the rest of this tick's firings.
-			await Promise.allSettled(due.map((state) => fireWake(state)));
+			let fired = 0;
+			await Promise.allSettled(
+				due.map((state) => {
+					if (
+						draining ||
+						states.get(state.entry.id) !== state ||
+						state.entry.enabled === false
+					)
+						return;
+					fired++;
+					return fireWake(state);
+				})
+			);
 
 			lastTickMs = now() - tickStart;
 
-			return due.length;
+			return fired;
 		} finally {
 			tickInFlight = false;
 		}
@@ -315,7 +346,11 @@ export const createWakeScheduler = ({
 		disable: (id) => {
 			const state = states.get(id);
 			if (!state) return false;
-			state.entry.enabled = false;
+			states.set(id, {
+				...state,
+				entry: { ...state.entry, enabled: false },
+				armedAt: undefined
+			});
 			state.armedAt = undefined;
 
 			return true;
@@ -339,20 +374,46 @@ export const createWakeScheduler = ({
 		list: () => [...states.values()].map((state) => ({ ...state.entry })),
 		metrics,
 		remove: (id) => states.delete(id),
-		// 0.4.0: same snapshot/restore idiom as InMemoryJobStore. The control
-		// plane serializes this on rotation (cron, SIGTERM), persists it
-		// wherever, and hands it back to the replacement process — a restart
-		// neither double-fires nor loses schedules.
+		// Snapshot handoff is best effort. Distributed workers need durable occurrence claims.
 		restore: (snapshot) => {
+			if (tickInFlight) throw Error('Cannot restore during a wake');
+			const restored = new Map<string, EntryState>();
+			for (const {
+				entry,
+				lastFiredAt,
+				baselineAt,
+				armedAt,
+				scannedThroughMinute
+			} of snapshot.entries) {
+				if (
+					restored.has(entry.id) ||
+					[lastFiredAt, baselineAt, scannedThroughMinute].some(
+						(v) =>
+							v !== undefined &&
+							(!Number.isSafeInteger(v) || v < 0)
+					) ||
+					(armedAt !== undefined &&
+						(!Number.isFinite(armedAt) || armedAt < 0))
+				)
+					throw Error('Invalid wake snapshot');
+				const state = makeState(entry, lastFiredAt);
+				restored.set(entry.id, {
+					...state,
+					baselineAt: baselineAt ?? lastFiredAt ?? state.baselineAt,
+					armedAt,
+					scannedThroughMinute
+				});
+			}
 			states.clear();
-			for (const { entry, lastFiredAt } of snapshot.entries)
-				states.set(entry.id, makeState(entry, lastFiredAt));
-
-			return snapshot.entries.length;
+			for (const [id, state] of restored) states.set(id, state);
+			return states.size;
 		},
 		snapshot: () => ({
 			entries: [...states.values()].map((state) => ({
 				entry: { ...state.entry },
+				baselineAt: state.baselineAt,
+				armedAt: state.armedAt,
+				scannedThroughMinute: state.scannedThroughMinute,
 				lastFiredAt: state.lastFiredAt
 			})),
 			exportedAt: now()

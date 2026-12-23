@@ -242,7 +242,7 @@ export const manifest = defineManifest<
 		},
 		{
 			description:
-				'Control-plane side: durable per-tenant schedules that poke idle-killed tenants awake, so a tenant cron still fires when its process is asleep. The wake action is yours — an HTTP poke (httpWake) or runtime.ensure(tenant).',
+				'Single-process best-effort wakes. For durable scheduling use createManagedScheduler with createPostgresScheduleStore. Local schedules that poke idle-killed tenants awake, so a tenant cron still fires when its process is asleep. The wake action is yours — an HTTP poke (httpWake) or runtime.ensure(tenant).',
 			id: 'wake-scheduler',
 			server: {
 				code: [

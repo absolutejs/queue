@@ -76,3 +76,4 @@ export { createQueueWorker } from './worker';
 
 export { NonRetryableJobError } from './errors';
 export * from './simulation';
+export * from './managedScheduler';

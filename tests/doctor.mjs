@@ -86,6 +86,14 @@ try {
 		})
 	);
 	run(root, ['install', '--ignore-scripts', '--omit', 'optional']);
+	app(
+		"import {createWakeScheduler} from '@absolutejs/queue'; createWakeScheduler({wake(){}})"
+	);
+	check(report(), 'schedule', 'warn', /Local scheduling/);
+	app(
+		"import {createManagedScheduler} from '@absolutejs/queue'; createManagedScheduler({tenant:'t'})"
+	);
+	check(report(['--queue'], 1), 'schedule', 'fail', /Provide tenant/);
 	app('// jobs({ concurrency: -1 })\nfunction other(jobs){jobs({})}');
 	assert(
 		report().some((c) => c.status === 'skip' && c.label === 'Queue wiring')

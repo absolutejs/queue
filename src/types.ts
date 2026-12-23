@@ -392,11 +392,16 @@ export type WakeSchedulerMetrics = {
  * `lastFiredAt`, produced by {@link WakeScheduler.snapshot} and consumed by
  * {@link WakeScheduler.restore} — same idiom as `InMemoryJobStore`. The
  * control plane persists this on rotation (cron, SIGTERM) and hands it back
- * to the replacement process so a restart neither double-fires nor loses
- * schedules. Added in 0.4.0.
+ * to the replacement process for best-effort local scheduling. Added in 0.4.0.
  */
 export type WakeSchedulerSnapshot = {
-	entries: ReadonlyArray<{ entry: WakeEntry; lastFiredAt?: number }>;
+	entries: ReadonlyArray<{
+		entry: WakeEntry;
+		lastFiredAt?: number;
+		baselineAt?: number;
+		armedAt?: number;
+		scannedThroughMinute?: number;
+	}>;
 	exportedAt?: number;
 };
 

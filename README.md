@@ -163,7 +163,7 @@ the tenant has been asleep for 5 of them. The fix is architectural: the
 **control plane** (which is never idle-killed) owns the schedule and pokes
 the tenant awake; the tenant's own queue worker then does the actual work.
 
-`createWakeScheduler` is that control-plane side: a durable scheduler that
+`createWakeScheduler` is that control-plane side: a local scheduler that
 fires per-tenant schedules (`every` interval or 5-field UTC cron) and calls
 a caller-supplied `wake` action — an HTTP poke, `runtime.ensure(tenant)`,
 whatever brings the tenant up.
@@ -206,10 +206,9 @@ const wakeScheduler = createWakeScheduler({
 
 What the scheduler guarantees:
 
-- **Restart safety** — `snapshot()` / `restore(snap)` persist the entries
-  plus per-entry `lastFiredAt` (same idiom as the in-memory store's
-  snapshot/restore), so a control-plane restart neither double-fires nor
-  loses schedules. `catchUp: 'skip'` (default) drops firings missed during
+- **Best-effort snapshots** — restore retains the first interval anchor and
+  pending jitter in new snapshots. Old snapshots lack complete timing history.
+  Only one process should own a local schedule. `catchUp: 'skip'` (default) drops firings missed during
   downtime and resumes the cadence; `catchUp: 'once'` fires a single
   compensating wake. Either way `metrics().missedSkipped` counts them.
 - **Error isolation** — wakes fire concurrently; one tenant's failing wake
@@ -396,3 +395,51 @@ Prefer returning a small reference to stored data for large reports.
 Use @absolutejs/queue-postgres 0.3.1 or @absolutejs/queue-redis 0.1.1
 with Queue 0.13. Wrap ioredis clients with adaptIORedis. Drain older
 producers before relying on the new atomic Redis enqueue behavior.
+
+### Managed schedules in 0.14.1
+
+For work shared across replicas apply `scheduleMigration` and supply
+`createPostgresScheduleStore({query})` with primary reads. Each commit compares
+the revision and records its audit decision in one statement. Alternative
+ScheduleStore implementations must guarantee the same atomicity. Protect the
+tables and backups. Use opaque identifiers, binding strings and evidence
+references only. Memory requires explicit synthetic mode at both layers.
+
+```ts
+const scheduler = createManagedScheduler({
+  tenant, id, configuration, store, authorize, verifyReview, task
+});
+await scheduler.review({
+  action: 'configure', expected: 0, actor, evidence, workersStopped: true,
+  baseline: verifiedThrough,
+  definition: { configuration, enabled: true, every: 60000, ttlMs: 30000 }
+});
+await scheduler.tick(signal);
+```
+
+Configure once per tenant and schedule. Drive tick periodically from one or
+more hosts. Use synchronized clocks and a cadence shorter than the TTL.
+Treat revision conflicts as a reason to reread. Do not repeat a handler
+outside the scheduler. The schedule uses milliseconds or five-field UTC
+cron (TTL at most seven days for cron). Latest coalesces to the most recent
+unexpired slot. Explicit catchUp skip drops missed intervals or past minutes.
+
+Before migration stop legacy workers, verify the last accepted occurrence and
+resolve possible in-flight effects independently. Never infer completion from
+lastFiredAt. Omit baseline only to start a new cadence from now. Verify the
+operator, previous revision, stopped workers and evidence through verifyReview.
+Use configure with expected revision to edit, disable or re-enable. Advance the
+configuration identifier for changed handlers or targets. Disabled time is
+ignored. Cancel targets an exact occurrence key. Edits and cancellation retain
+uncertain work. Active handlers must honor signal, await authorize before
+effects and enforce their own deadlines. A remote cancellation is observed on
+the next check or one-second monitor poll, subject to store availability.
+
+Task prepare is read-only and returns a stable non-secret input. Execute must
+await verified completion. Lookup verifies that exact key and input, returning
+complete, no-effect or unknown. A failed handler can retry after no-effect proof
+or when the original and current receiver guarantee durable idempotency on
+the exact occurrence. A crashed started attempt is never taken over. Stop
+workers and review with confirm or no-effect, expected revision, key,
+workersStopped, actor and evidence. No-effect review closes the occurrence.
+Authorize any replacement separately. Never use timeouts as proof of no effect.

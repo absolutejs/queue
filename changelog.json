@@ -5,6 +5,33 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Add reviewed durable scheduling and PostgreSQL occurrence claims, preserve local wake baselines and recheck disablement before dispatch",
+					"symbols": [
+						"createWakeScheduler",
+						"WakeSchedulerSnapshot",
+						"createManagedScheduler",
+						"createPostgresScheduleStore",
+						"createSyntheticScheduleStore",
+						"scheduleMigration",
+						"ScheduleIdentity",
+						"ManagedSchedule",
+						"ScheduleOccurrence",
+						"ScheduledDispatch",
+						"ScheduleTask",
+						"ScheduleState",
+						"ScheduleAudit",
+						"ScheduleStore",
+						"ManagedSchedulerOptions"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.14.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "httpWake gives up after 10 s (timeoutMs option) instead of holding every later tick, and its error no longer includes the wake URL, which can carry a token",
 					"symbols": [

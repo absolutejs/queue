@@ -210,6 +210,54 @@ const provider: DiagnosticsProvider = {
 			ctx.root,
 			(code) => code.includes(queuePackage),
 			(source, { file, id, label }) => {
+				if (
+					source.from === queuePackage &&
+					sameQueue(source.importFile ?? file)
+				) {
+					if (
+						source.name === 'createWakeScheduler' ||
+						source.name === 'createSyntheticScheduleStore'
+					) {
+						checks.push({
+							id: id + '.schedule',
+							label: label + ' schedule',
+							status: 'warn',
+							detail: 'Local scheduling only. Use createManagedScheduler with durable storage across replicas.'
+						});
+						return checks.length < 96;
+					}
+					if (source.name === 'createManagedScheduler') {
+						const missing = [
+							'tenant',
+							'id',
+							'configuration',
+							'task',
+							'store',
+							'authorize',
+							'verifyReview'
+						].some(
+							(k) =>
+								source.literal(k) === absent ||
+								source.literal(k) === null
+						);
+						const synthetic = source.literal('synthetic') === true;
+						checks.push({
+							id: id + '.schedule',
+							label: label + ' schedule',
+							status: missing
+								? 'fail'
+								: synthetic
+									? 'warn'
+									: 'skip',
+							detail: missing
+								? 'Provide tenant, id, configuration, task, store and live authorization and review callbacks.'
+								: synthetic
+									? 'Synthetic scheduling is for offline tests only.'
+									: 'Verify durable claims, current permission and lookup evidence in a host recovery drill.'
+						});
+						return checks.length < 96;
+					}
+				}
 				const call = queueCall(source);
 				if (!call) return;
 				if (
