@@ -2,6 +2,11 @@ import type { JobBinding } from './protected';
 import type { JobId } from './types';
 export type ProtectedAttempts = {
 	durable: boolean;
+	dispatch?: (
+		scope: JobBinding,
+		signal: AbortSignal,
+		invoke: (b: JobBinding) => Promise<void>
+	) => Promise<void>;
 	start: (
 		id: JobId,
 		token: string,
@@ -64,7 +69,10 @@ export async function executeProtected(
 		arm(await Promise.race([a.renew(id, token, lease), abort.promise]));
 		signal.throwIfAborted();
 		if (timeout !== undefined) limit = setTimeout(stop, timeout);
-		await Promise.race([invoke(scope), abort.promise]);
+		await Promise.race([
+			a.dispatch ? a.dispatch(scope, signal, invoke) : invoke(scope),
+			abort.promise
+		]);
 		finishing = true;
 		clearTimeout(pulse);
 		if (renewing) await Promise.race([renewing, abort.promise]);

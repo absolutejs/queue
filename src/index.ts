@@ -27,6 +27,7 @@ export { createJobRegistry } from './registry';
 export { createQueueRoutes } from './routes';
 export type { QueueRoutesOptions } from './routes';
 export * from './protected';
+export * from './agencyJobs';
 export type { ProtectedAttempts } from './attempt';
 export { runQueueWorker } from './standaloneWorker';
 export type { RunQueueWorkerOptions } from './standaloneWorker';

@@ -79,7 +79,10 @@ function checkStore(file: string, store: Call['store']): Result {
 			};
 		}
 	}
-	if (selected === queuePackage && store.name === 'createProtectedJobStore')
+	if (
+		selected === queuePackage &&
+		['createProtectedJobStore', 'createAgencyJobStore'].includes(store.name)
+	)
 		return {
 			status: 'ok',
 			detail: 'Protected job store. Verify grants, evidence and journal durability on the host.'
@@ -222,6 +225,7 @@ const provider: DiagnosticsProvider = {
 					if (
 						[
 							'createProtectedJobStore',
+							'createAgencyJobStore',
 							'createSyntheticJobJournal',
 							'runHandlerOnce'
 						].includes(source.name)
@@ -231,12 +235,24 @@ const provider: DiagnosticsProvider = {
 							source.name === 'createSyntheticJobJournal' ||
 							source.literal('synthetic') === true;
 						const missing =
-							source.name === 'createProtectedJobStore' &&
+							[
+								'createAgencyJobStore',
+								'createProtectedJobStore'
+							].includes(source.name) &&
 							[
 								'tenant',
 								'jobs',
 								'journal',
-								'grant',
+								...(source.name === 'createAgencyJobStore'
+									? [
+											'agency',
+											'actor',
+											'configuration',
+											'durable',
+											'executor',
+											'effects'
+										]
+									: ['grant']),
 								'authorize',
 								'lookup',
 								'verifyReview'
@@ -258,7 +274,9 @@ const provider: DiagnosticsProvider = {
 							detail: removed
 								? 'runHandlerOnce was removed. Enqueue under a stable business key.'
 								: missing
-									? 'Provide a tenant, jobs, journal, grant, authorize, lookup and verifyReview.'
+									? source.name === 'createAgencyJobStore'
+										? 'Provide the tenant, jobs, journal, durable Agency client, actor, configuration, effects, executor, authorize, lookup and verifyReview.'
+										: 'Provide a tenant, jobs, journal, grant, authorize, lookup and verifyReview.'
 									: synthetic
 										? 'Use synthetic journals only in isolated tests.'
 										: 'Verify current grants and receipt lookup under crash recovery.'
@@ -340,7 +358,10 @@ const provider: DiagnosticsProvider = {
 					].includes(call.store.name);
 				const protectedStore =
 					typeof call.store !== 'symbol' &&
-					call.store.name === 'createProtectedJobStore';
+					[
+						'createProtectedJobStore',
+						'createAgencyJobStore'
+					].includes(call.store.name);
 				if (retry !== absent || known) {
 					const invalid =
 						retry !== unknown &&

@@ -100,6 +100,10 @@ try {
 		"import {createProtectedJobStore} from '@absolutejs/queue';createProtectedJobStore({tenant:'t'})"
 	);
 	check(report(['--queue'], 1), 'protection', 'fail', /journal/);
+	app(
+		"import {createAgencyJobStore} from '@absolutejs/queue';createAgencyJobStore({tenant:'t'})"
+	);
+	check(report(['--queue'], 1), 'protection', 'fail', /Agency/);
 	app('// jobs({ concurrency: -1 })\nfunction other(jobs){jobs({})}');
 	assert(
 		report().some((c) => c.status === 'skip' && c.label === 'Queue wiring')

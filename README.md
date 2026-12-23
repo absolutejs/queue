@@ -112,6 +112,64 @@ references opaque. Grant and claim identifiers are references, never secrets.
   after shutdownMs if the worker cannot drain. Inspect the durable journal
   even after a clean shutdown.
 
+### Agency jobs in 0.16.1
+
+Use Agency 0.9.1 or newer with durable journal storage and protected
+results. Run agencyResultsSql after the Agency migrations and supply
+createPostgresAgencyResults with your authenticated encryption codec.
+Use an isolated queue journal or dedicated kinds for each actor and
+configuration. Enqueue only verified tenant requests with stable keys.
+The configuration identifies the immutable route, provider account and
+request mapping. Changing it must never redirect existing work.
+
+```ts
+const store = createAgencyJobStore({
+  tenant, jobs, journal, agency, actor, executor: 'support',
+  effects: ['write'], configuration: 'support-github-v1', durable: true,
+  authorize, verifyReview, lookup: github.lookup
+})
+const registry = createJobRegistry(jobs).on('issue', async (payload, ctx) => {
+  const operation = jobReceiverOperation(ctx.operation!)
+  await approvedRequests.bindOnce(operation, payload)
+  await github.submit(operation, ctx.signal)
+})
+const worker = createQueueWorker({ store, registry })
+```
+
+The host verifies tenant membership and live permissions through authorize
+and stopped-worker proof through verifyReview. The Agency client must belong
+to that tenant. Grant the worker scoped inspection access and set the
+Agency lease TTL to cover execution and independent receipt lookups.
+Renewal never extends the original authority. The action name is queue.<kind>
+and its business key is queue:<job ID>. The host may approve it through
+Agency. Do not run this handler outside the protected worker.
+
+For GitHub use createGitHubIssueReceiver from @absolutejs/git/github-app
+0.32.1 with immutable request(operation) from approvedRequests, fresh
+repository-scoped installation leases and the PostgreSQL references below.
+The request store must compare the exact approved input on every binding.
+Only the opaque operation marker is appended to the public body. A lost
+response requires a reviewed numeric issue ID and number via remember,
+followed by independent verification. Never treat a missing issue as no effect.
+
+For an effect entirely inside PostgreSQL, run jobReceiverMigration and
+createPostgresJobReceiver({tenant, transaction}) on the primary database.
+Pass a transaction function that commits only after its callback succeeds.
+The transaction client exposes query(sql, args) returning rows. Invoke
+receiver.apply(operation, evidence, async tx => { ... }) using only that tx
+for the business mutation. Supply receiver.lookup to the job store. A
+reference saved with receiver.remember is never proof of a database effect.
+Store only non-secret references.
+
+If the provider acted and Agency is pending, call store.review with verified
+proof after stopping the worker. The same decision can resume after an
+interrupted Queue commit. Once Agency has a receipt, store.reconcile can
+verify and finish without another dispatch. A no-effect review must be
+supported by independent evidence and a new Agency approval after a started
+attempt. Keep uncertain work on the original authority. Only verified
+unstarted work is eligible for offline adoption into this mode. Use Doctor
+0.92 or later to check a fresh recoveryReport, which reads both records.
+
 ### Offline migration
 
 Stop producers, workers and reapers. Freeze every old table, Redis namespace

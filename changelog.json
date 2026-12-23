@@ -5,6 +5,29 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Supervise protected jobs with live Agency leases, independent provider receipts and transactional PostgreSQL effects.",
+					"symbols": [
+						"createAgencyJobStore",
+						"createPostgresJobReceiver",
+						"jobReceiverMigration",
+						"jobReceiverOperation",
+						"JobReceiverEvidence",
+						"ProtectedJobOptions",
+						"JobInspection",
+						"createProtectedJobStore",
+						"JobStore",
+						"ProtectedAttempts",
+						"manifest"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.16.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"migration": {
 						"instruction": "Stop old workers. Adopt verified jobs into createProtectedJobStore with a tenant, stable key, grants, independent lookup and review. Replace runHandlerOnce with enqueue and runOnce. Use retrySafe only on dedicated read-only or durably idempotent workers.",

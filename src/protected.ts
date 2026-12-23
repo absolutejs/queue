@@ -75,6 +75,7 @@ export type JobAdoption = Review & {
 };
 type Row = JobBinding & {
 	revision: number;
+	authority?: string;
 	phase: Phase;
 	created: number;
 	due: number;
@@ -107,6 +108,7 @@ type Permission =
 export type ProtectedJobOptions<D extends JobDefinition> = {
 	tenant: string;
 	jobs: D;
+	authority?: string;
 	journal: JobJournal;
 	synthetic?: true;
 	authorize: (binding: JobBinding, step: Permission) => Promise<boolean>;
@@ -205,6 +207,7 @@ function fingerprint(
 		| 'tenant'
 		| 'businessKey'
 		| 'payload'
+		| 'authority'
 		| 'requested'
 		| 'maxAttempts'
 	>
@@ -215,7 +218,8 @@ function fingerprint(
 			r.businessKey,
 			r.payload,
 			r.requested,
-			r.maxAttempts
+			r.maxAttempts,
+			...(r.authority ? [r.authority] : [])
 		])
 	);
 }
@@ -224,6 +228,8 @@ export function createProtectedJobStore<const D extends JobDefinition>(
 ) {
 	type Jobs = JobMapFromDefinition<D>;
 	const { tenant, journal, authorize, grant, verifyReview, lookup } = options;
+	const authority = options.authority;
+	check(authority === undefined || text(authority));
 	const validators = compileJobValidators(options.jobs);
 	check(
 		text(tenant) &&
@@ -244,7 +250,8 @@ export function createProtectedJobStore<const D extends JobDefinition>(
 	const parse = (body: string, id?: JobId) => {
 		const r = JSON.parse(body) as Row;
 		check(
-			r.tenant === tenant &&
+			r.authority === authority &&
+				r.tenant === tenant &&
 				text(r.businessKey) &&
 				r.id === operationId(tenant, r.businessKey) &&
 				(!id || r.id === id) &&
@@ -346,6 +353,7 @@ export function createProtectedJobStore<const D extends JobDefinition>(
 			phase: 'pending',
 			attempt: 0,
 			revision: 0,
+			authority,
 			history: [],
 			payload,
 			fingerprint: ''
